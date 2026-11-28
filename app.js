@@ -934,7 +934,19 @@ const A = {
   recToBuilder() { const r = S.recs.find((x) => x.id === ui.r.open); ui.b.name = r.name; ui.b.items = r.ings.filter((i) => i.d && i.g && DICT[i.d] && DICT[i.d].slot).map((i) => ({ d: i.d, g: i.g })); ui.b.mode = recMissing(r).length ? "ideas" : "stock"; ui.view = "builder"; render(); },
   recCook() { const r = S.recs.find((x) => x.id === ui.r.open); openCook({ name: r.name, kcal: avgNums(r.kcal), p: r.p, cols: recCols(r), ings: r.ings.map((i) => i.n + " " + i.q).join(", "), uses: r.ings.filter((i) => i.d && !STAPLES[i.d]).map((i) => ({ d: i.d, g: i.g || 0 })), ds: r.ings.filter((i) => i.d && i.g).map((i) => i.d), recId: r.id, src: "Из рецептов" }); },
   recDel() { const r = S.recs.find((x) => x.id === ui.r.open); ui.sheet = { type: "confirm", title: "Удалить рецепт?", text: "«" + r.name + "» пропадёт из книги рецептов. Записи в дневнике останутся.", yes: "Удалить", act: "recDelYes" }; render(); },
-  confirmYes() { const act = ui.sheet.act; ui.sheet = null; if (act === "recDelYes") { S.recs = S.recs.filter((x) => x.id !== ui.r.open); ui.r.open = null; commit(); } },
+  confirmYes() {
+    const act = ui.sheet.act; ui.sheet = null;
+    if (act === "recDelYes") { S.recs = S.recs.filter((x) => x.id !== ui.r.open); ui.r.open = null; commit(); }
+    else if (act === "shClearYes") { S.shop = []; commit(); toast("Список покупок очищен"); }
+    else if (act === "pmClearYes") { const p = getPlan(); if (p) planBuyDrop(p.days.reduce((a, d) => a.concat([d.date + ":l", d.date + ":d"]), [])); S.udict = S.udict.filter((x) => x.id !== "plan"); ui.pm.open = false; commit(); toast("Меню очищено"); }
+    else if (act === "homeClearYes") { const n = S.prods.length; S.prods = []; commit(); toast("Убрала все продукты: " + n); }
+    else if (act === "homeExpYes") { const old = S.prods.filter((p) => p.exp && diffDays(today(), p.exp) < 0); S.prods = S.prods.filter((p) => old.indexOf(p) < 0); commit(); toast("Убрала просроченное: " + old.length); }
+    else render();
+  },
+  shClear() { ui.sheet = { type: "confirm", title: "Очистить список покупок?", text: "Уберу все позиции — и некупленные, и отмеченные.", yes: "Очистить", act: "shClearYes" }; render(); },
+  pmClear() { ui.sheet = { type: "confirm", title: "Очистить меню?", text: "Меню пропадёт, а из покупок уберу то, что было нужно только для него. Купленное и добавленное вручную останется.", yes: "Очистить", act: "pmClearYes" }; render(); },
+  homeClear() { ui.sheet = { type: "confirm", title: "Очистить всё, что дома?", text: "Удалю все продукты из списка «Дома». Это нельзя отменить — разве что из резервной копии в настройках.", yes: "Удалить всё", act: "homeClearYes" }; render(); },
+  homeExp() { ui.sheet = { type: "confirm", title: "Убрать просроченное?", text: "Удалю продукты, у которых срок уже прошёл.", yes: "Убрать", act: "homeExpYes" }; render(); },
   buildWith(d) { ui.b.name = null; if (!ui.b.items.some((x) => x.d === d.v)) ui.b.items.push({ d: d.v, g: DICT[d.v].g || 50 }); ui.view = "builder"; ui.sheet = null; render(); },
   /* приготовила */
   ckMeal(d) { ui.sheet.meal = d.v; render(); },
@@ -969,7 +981,7 @@ const A = {
   shUnpack() {
     const done = S.shop.filter((x) => x.done); const placed = [];
     done.forEach((x) => {
-      const d = DICT[x.d];
+      const d = DICT[x.d] || DICT_LIST.find((dd) => !dd.virtual && nameMatch(dd.n, x.name));
       if (d) {
         const df = dictDefaults(d);
         const ex = S.prods.find((p) => p.d === d.id && (p.t === "jar" || p.t === "bag" || p.t === "bottle" || p.t === "count"));
@@ -977,9 +989,9 @@ const A = {
         else if (ex && ex.t !== "count") { ex.packs = (ex.packs || 1) + 1; placed.push(ex.name + " (+1 уп.)"); }
         else if (ex && ex.t === "count") { ex.have += df.n0 || 1; ex.max = Math.max(ex.max, ex.have); ex.exp = df.s && df.s < 999 ? addDays(today(), df.s) : ex.exp; placed.push(ex.name); }
         else { S.prods.push(makeProd({ name: d.n, d: d.id, t: df.t, c: d.c, cell: d.cell, zone: df.z, l: 1, have: df.n0, max: df.n0, exp: df.s && df.s < 999 ? addDays(today(), df.s) : null, pk: d.pk, u: d.u })); placed.push(d.n); }
-      } else { S.prods.push(makeProd({ name: x.name, t: "jar", zone: "f1", l: 1 })); placed.push(x.name + " (на полку 1 — переложи)"); }
+      } else { const np = makeProd({ name: x.name, t: "jar", zone: "f1", l: 1, exp: FRESH_CATS[x.cat] ? addDays(today(), 5) : null }); np.cat = x.cat || "other"; S.prods.push(np); placed.push(x.name); }
     });
-    S.shop = S.shop.filter((x) => !x.done); commit(); toast("Разложила: " + placed.join(", ") + ". Проверь сроки на упаковках.");
+    S.shop = S.shop.filter((x) => !x.done); commit(); toast("Положила домой: " + placed.join(", ") + ". Сроки поставила примерные — поправь в «Дома», если нужно.");
   },
   share() { ui.sheet = { type: "share", notes: false, opt: true, copied: false }; render(); },
   shrNotes() { ui.sheet.notes = !ui.sheet.notes; ui.sheet.copied = false; render(); },
@@ -1309,7 +1321,7 @@ function vCook() {
     h += menuDaysHTML(p);
     if (p.prep) h += '<p class="small muted" style="margin:0;padding:0 4px"><b>Заготовка:</b> ' + esc(p.prep) + "</p>";
     const n = S.shop.filter((x) => !x.done).length;
-    h += '<div class="btns"><button class="btn" style="flex:1.3;background:#EAF3E4;border-color:#C9DDBF;color:#2F4A22" data-a="go" data-v="shop">' + (n ? "Купить · " + n : "Покупать нечего ✓") + '</button><button class="btn" data-a="pmOpen">Новое меню</button></div>';
+    h += '<div class="btns"><button class="btn" style="flex:1.3;background:#EAF3E4;border-color:#C9DDBF;color:#2F4A22" data-a="go" data-v="shop">' + (n ? "Купить · " + n : "Покупать нечего ✓") + '</button><button class="btn" data-a="pmOpen">Новое меню</button></div><button class="btn ghost" style="min-height:40px;font-size:14px;color:#B5562A" data-a="pmClear">Очистить меню</button>';
     if (ui.pm.open) h += pmSettingsHTML(p);
   } else h += pmSettingsHTML(null);
   // посоветоваться
@@ -1348,7 +1360,7 @@ function vChat() {
   if (ui.chat.busy) h += '<div style="align-self:flex-start;padding:10px 14px;border-radius:18px;background:#fff;border:1px solid var(--line);font-size:15px;font-weight:700;color:#6A5646">Думаю… обычно 10–30 секунд</div>';
   if (ui.chat.err) h += '<p class="small" style="color:#C2452F;margin:0">' + esc(ui.chat.err) + "</p>";
   h += '<textarea class="in" id="chatQ" data-in="chatDraft" rows="2" style="padding:10px 14px;min-height:64px;line-height:1.4;font-size:15px;font-weight:600;resize:none" placeholder="' + (ui.chat.msgs.length ? "Уточнить: а без сливок? а что Мише?" : "Что хочешь приготовить?") + '">' + esc(ui.chat.draft) + "</textarea>";
-  h += '<div class="btns"><button class="btn acc" style="flex:2" data-a="chatSend"' + (ui.chat.busy ? " disabled" : "") + '>Отправить</button><button class="btn" data-a="chatNew"' + (ui.chat.busy ? " disabled" : "") + ">Новый разговор</button></div>";
+  h += '<div class="btns"><button class="btn acc" style="flex:2" data-a="chatSend"' + (ui.chat.busy ? " disabled" : "") + '>Отправить</button><button class="btn" data-a="chatNew"' + (ui.chat.busy ? " disabled" : "") + ">Очистить разговор</button></div>";
   return h;
 }
 
@@ -1405,6 +1417,8 @@ function vHome() {
     if (!its.length) return;
     h += '<section class="card" style="gap:0;padding:0;overflow:hidden"><div style="display:flex;align-items:center;gap:10px;padding:10px 14px;background:' + c[2] + '"><span aria-hidden="true" style="font-size:22px;line-height:1">' + CAT_EMO[c[0]] + '</span><span style="flex:1;font-family:Lora,Georgia,serif;font-size:18px;font-weight:700">' + c[1] + '</span><span style="font-size:13px;font-weight:800;color:#4F4237;background:rgba(255,255,255,.7);border-radius:999px;padding:2px 10px">' + its.length + '</span></div><div style="padding:0 14px 4px">' + its.map(homeRow).join("").replace("border-top:1px solid var(--line2)", "border-top:none") + "</div></section>";
   });
+  const expired = S.prods.filter((p) => p.exp && diffDays(today(), p.exp) < 0).length;
+  if (S.prods.length) h += '<div class="btns">' + (expired ? '<button class="btn ghost" style="min-height:44px;font-size:14px;color:#B5562A" data-a="homeExp">Убрать просроченное (' + expired + ")</button>" : "") + '<button class="btn ghost" style="min-height:44px;font-size:14px;color:#B5562A" data-a="homeClear">Очистить всё</button></div>';
   return h;
 }
 function shProd2(sh) {
@@ -1443,13 +1457,13 @@ function shopGroupText(fresh) {
   return its.map((x) => x.name + (x.qty ? " — " + x.qty : "")).join("\n");
 }
 function shopRow(x) {
-  const tags = x.why.map((w) => '<span class="tag" style="font-size:11px;font-weight:700;background:' + (WHY[w[0]] || WHY.manual)[0] + ";color:" + (WHY[w[0]] || WHY.manual)[1] + '">' + esc((w[0] === "recipe" || w[0] === "idea" ? "для: " : "") + w[1]) + "</span>").join("");
-  return '<label class="check"><input type="checkbox" data-ch="shDone" data-id="' + x.id + '">' + emoBadge(foodEmo(x.name, x.cat)) + '<span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px"><span style="font-size:15px;font-weight:800">' + esc(x.name) + "</span>" + (tags ? '<span class="chips" style="gap:4px">' + tags + "</span>" : "") + '</span><span style="font-size:13px;font-weight:800;color:#4F4237;text-align:right">' + esc(x.qty) + '</span><button class="x" style="border:none;background:transparent;width:36px;height:44px" data-a="shDel" data-id="' + x.id + '" aria-label="Удалить ' + esc(x.name) + '">' + ICON.x + "</button></label>";
+  return '<label class="check"><input type="checkbox" data-ch="shDone" data-id="' + x.id + '">' + emoBadge(foodEmo(x.name, x.cat)) + '<span style="flex:1;min-width:0;font-size:16px;font-weight:800;line-height:1.3">' + esc(x.name) + '</span><span style="flex:none;font-size:15px;font-weight:800;color:#4F4237;text-align:right">' + esc(x.qty) + '</span><button class="x" style="border:none;background:transparent;width:36px;height:44px" data-a="shDel" data-id="' + x.id + '" aria-label="Удалить ' + esc(x.name) + '">' + ICON.x + "</button></label>";
 }
 function vShop2() {
   const todo = S.shop.filter((x) => !x.done), done = S.shop.filter((x) => x.done);
   const p = getPlan();
   let h = hdr(p && p.days.some((d) => d.date >= today()) ? "Под меню и то, что закончилось" : todo.length ? "Осталось купить " + todo.length : "Список пуст", "Покупки", '<button class="ibtn" data-a="share" aria-label="Поделиться всем списком">' + ICON.share + "</button>");
+  if (todo.length) h += '<p class="small muted" style="margin:0">Отмечай галочкой, что положила в корзину.</p>';
   h += '<label class="btn" style="min-height:48px;font-size:15px;gap:10px;cursor:pointer"' + (aiOn() ? "" : ' aria-disabled="true"') + ">" + ICON.camera + 'Купила — сфоткать чек<input type="file" accept="image/*" data-ch="receipt" style="display:none"></label>';
   [[true, "Свежее — заехать по пути", "портится быстро"], [false, "База — в доставку", "можно заказать заранее"]].forEach((g) => {
     const its = todo.filter((x) => isFresh(x) === g[0]);
@@ -1458,7 +1472,8 @@ function vShop2() {
   });
   if (!S.shop.length) h += '<div class="empty"><h3>Здесь пока пусто</h3><p class="p">Список собирается сам, когда составляешь меню. Ещё сюда попадает то, что закончилось. Или впиши вручную ниже.</p></div>';
   h += '<div class="row"><input class="in" id="shDraft" data-in="shDraft" placeholder="Добавить своё: например, лимоны" value="' + esc(ui.sh.draft) + '" enterkeyhint="done"><button class="ibtn acc" data-a="shAdd" aria-label="Добавить в список">' + ICON.plus + "</button></div>";
-  if (done.length) h += '<section class="card" style="background:rgba(255,255,255,.6);border-style:dashed"><span class="pill" style="background:#DDEDD3;color:#2F4A22">В корзине · ' + done.length + "</span>" + done.map((x) => '<label class="row" style="min-height:44px"><input type="checkbox" checked data-ch="shDone" data-id="' + x.id + '" style="width:22px;height:22px;accent-color:#4E9A64"><span style="flex:1;font-size:14px;font-weight:600;color:var(--soft);text-decoration:line-through">' + esc(x.name) + '</span><span class="small soft">' + esc(x.qty) + "</span></label>").join("") + '<button class="btn acc" data-a="shUnpack">Купила — разложить без чека</button></section>';
+  if (done.length) h += '<section class="card" style="background:#EAF3E4;border-color:#C9DDBF"><span style="font-size:15px;font-weight:800;color:#2F4A22">Купила · ' + done.length + '</span><span class="small" style="color:#3E5A30">Нажми «Купила», когда вернёшься: продукты появятся в «Дома», список очистится. Сняла галочку — вернётся в список.</span>' + done.map((x) => '<label class="row" style="min-height:44px"><input type="checkbox" checked data-ch="shDone" data-id="' + x.id + '" style="width:22px;height:22px;accent-color:#4E9A64"><span style="flex:1;font-size:14px;font-weight:600;color:var(--soft);text-decoration:line-through">' + esc(x.name) + '</span><span class="small soft">' + esc(x.qty) + "</span></label>").join("") + '<button class="btn acc" style="min-height:54px" data-a="shUnpack">Купила — положить домой (' + done.length + ')</button></section>';
+  if (S.shop.length) h += '<button class="btn ghost" style="min-height:44px;color:#B5562A" data-a="shClear">Очистить список</button>';
   return h;
 }
 

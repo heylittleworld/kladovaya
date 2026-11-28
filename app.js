@@ -458,7 +458,7 @@ function vBuilder() {
     const allIn = buy.every((x) => S.shop.some((s) => !s.done && s.d === x.d));
     h += '<section class="card" style="background:#FCEBDD;border-color:#F0CDAF"><h3>Докупить для этого блюда</h3><p class="p">' + esc(buy.map((x) => DICT[x.d].n.toLowerCase() + " — " + x.g + " г").join(", ")) + '</p><button class="btn' + (allIn ? " green" : "") + '" data-a="bBuy">' + (allIn ? "В закупках ✓" : "Добавить в закупки") + "</button></section>";
   }
-  if (C.items.length) h += '<div class="btns"><button class="btn" data-a="bSave">Сохранить рецепт</button><button class="btn acc" style="flex:1.3" data-a="bCook">Приготовила — списать</button></div><button class="btn ghost" data-a="bClear">Очистить тарелку</button>';
+  if (C.items.length) h += '<div class="btns"><button class="btn" data-a="bSave">Сохранить рецепт</button><button class="btn acc" style="flex:1.3" data-a="bCook">Приготовила</button></div><button class="btn ghost" data-a="bClear">Очистить тарелку</button>';
   return h;
 }
 
@@ -498,7 +498,7 @@ function vRecipe(r) {
   h += "</section>";
   h += '<section style="display:flex;flex-direction:column;gap:8px"><h3>Приготовление</h3>' + stepsHTML(r.steps.map((s) => ({ text: s[0], device: s[1], tip: s[2] }))) + "</section>";
   h += '<section class="card"><h3>Как тебе?</h3><div class="lv">' + [["love", "Очень понравилось"], ["like", "Нормально"], ["meh", "Не моё"]].map((x) => '<button class="' + (r.rating === x[0] ? "on" : "") + '" data-a="recRate" data-v="' + x[0] + '">' + x[1] + '</button>').join("") + '</div><p class="small muted" style="margin:0;font-weight:600">Понравившиеся сочетания конструктор будет предлагать чаще.</p></section>';
-  h += '<div class="btns"><button class="btn" data-a="recToBuilder">В конструктор</button><button class="btn acc" style="flex:1.3" data-a="recCook">Приготовила — списать</button></div>';
+  h += '<div class="btns"><button class="btn" data-a="recToBuilder">В конструктор</button><button class="btn acc" style="flex:1.3" data-a="recCook">Приготовила</button></div>';
   if (r.src === "конструктор" || r.src === "мой рецепт") h += '<button class="btn ghost" data-a="recDel">Удалить рецепт</button>';
   return h;
 }
@@ -544,7 +544,7 @@ function vDiary() {
     const raz = (n) => n + " " + plural(n, "раз", "раза", "раз");
     h += '<section class="card" style="background:#FDF3DC;border-color:#EBD49A"><h3>Разнообразие за 7 дней</h3><div class="chips">' + topK.map((k) => '<span class="tag" style="font-size:12px;padding:4px 10px;background:' + (cnt[k] >= 4 ? "#F6DFC8" : "#fff") + '">' + esc(k) + " · " + cnt[k] + "</span>").join("") + '</div><p class="p">' + (heavy.length ? "Чаще всего: " + heavy.slice(0, 2).map((k) => k + " (" + raz(cnt[k]) + ")").join(" и ") + ". Для разнообразия попробуй в конструкторе то, чего давно не было." : "Хорошее разнообразие — продолжай в том же духе.") + "</p></section>";
   }
-  h += '<p class="small soft" style="margin:0;font-weight:600">Блюда попадают сюда сами, когда нажимаешь «Приготовила — списать» в конструкторе или рецепте.</p>';
+  h += '<p class="small soft" style="margin:0;font-weight:600">Блюда попадают сюда сами, когда нажимаешь «Приготовила» в рецепте, конструкторе или разговоре с нейронкой.</p>';
   return h;
 }
 function shDiaryAdd(sh) {
@@ -768,29 +768,29 @@ function shPhoto(sh) {
 /* ---------- «Приготовила» ---------- */
 function openCook(o) {
   const upd = {};
-  (o.uses || []).forEach((u) => { const p = prodFor(u.d); if (!p || upd[p.id]) return; if (p.t === "count") { const guess = u.d === "eggs" ? Math.max(1, Math.round((u.g || 50) / 50)) : 1; upd[p.id] = { have: Math.max(0, p.have - guess) }; } else if (p.pk && u.g && p.u !== "шт") upd[p.id] = { l: Math.max(0, Math.round(((p.l || 0) - u.g / p.pk) * 100) / 100), auto: true }; else upd[p.id] = { l: p.l }; });
+  (o.uses || []).forEach((u) => { const p = (u.d && prodFor(u.d)) || (u.n && S.prods.find((pp) => !isEmptyP(pp) && nameMatch(pp.name, u.n))); if (!p || upd[p.id]) return; if (p.t === "count") { const guess = u.d === "eggs" ? Math.max(1, Math.round((u.g || 50) / 50)) : 1; upd[p.id] = { have: Math.max(0, p.have - guess) }; } else if (p.pk && u.g && p.u !== "шт") upd[p.id] = { l: Math.max(0, Math.round(((p.l || 0) - u.g / p.pk) * 100) / 100), auto: true }; else upd[p.id] = { l: p.l }; });
   ui.sheet = Object.assign({ type: "cook", meal: mealByTime(), rate: null, upd: upd }, o);
   render();
 }
 function shCook(sh) {
   let h = '<h2>Приятного аппетита!</h2><p class="p">' + esc(sh.name) + (sh.kcal ? " · ≈ " + sh.kcal + " ккал" : "") + (sh.p ? " · белок " + sh.p + " г" : "") + "</p>";
-  h += '<div class="lbl">Записать в дневник как</div><div class="chips">' + MEALS.map((m) => '<button class="chip' + (sh.meal === m[0] ? " on" : "") + '" data-a="ckMeal" data-v="' + m[0] + '">' + m[1] + "</button>").join("") + "</div>";
+  h += '<div class="lbl">Это был</div><div class="chips">' + MEALS.map((m) => '<button class="chip' + (sh.meal === m[0] ? " on" : "") + '" data-a="ckMeal" data-v="' + m[0] + '">' + m[1] + "</button>").join("") + "</div>";
   h += '<div class="lbl">Как получилось?</div><div class="lv">' + [["love", "Очень понравилось"], ["like", "Нормально"], ["meh", "Не моё"]].map((x) => '<button class="' + (sh.rate === x[0] ? "on" : "") + '" data-a="ckRate" data-v="' + x[0] + '">' + x[1] + "</button>").join("") + "</div>";
   const ids = Object.keys(sh.upd);
   if (ids.length) {
-    h += '<div class="lbl">Сколько осталось — поправь, что изменилось</div>';
+    h += '<div class="lbl" style="line-height:1.4">Сколько осталось дома. Я уже убрала из «Дома» то, что ушло в блюдо, — поправь, если не так. «Всё» — продукт закончился.</div>';
     ids.forEach((pid) => {
       const p = prodById(pid); if (!p) return; const u = sh.upd[pid];
       const pv = Object.assign({}, p, u.have != null ? { have: u.have } : {}, u.l != null ? { l: u.l } : {});
-      h += '<div class="card" style="padding:8px 10px;flex-direction:row;align-items:center;gap:10px' + (u.gone ? ";opacity:.5" : "") + '"><span style="flex:none">' + pViz(pv, 44) + '</span><span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px"><span style="font-size:14px;font-weight:800">' + esc(p.name) + "</span>";
+      h += '<div class="card" style="padding:8px 10px;flex-direction:row;align-items:center;gap:10px' + (u.gone ? ";opacity:.5" : "") + '">' + emoBadge(foodEmo(p.name, catOf(p))) + '<span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px"><span style="font-size:14px;font-weight:800">' + esc(p.name) + "</span>";
       if (u.gone) h += '<span class="small muted">закончилось</span>';
       else if (p.t === "count") h += '<span class="row"><button class="chip" style="min-height:34px;padding:0 10px" data-a="ckCount" data-id="' + pid + '" data-v="-1">−</button><span class="small">' + u.have + " из " + p.max + '</span><button class="chip" style="min-height:34px;padding:0 10px" data-a="ckCount" data-id="' + pid + '" data-v="1">+</button></span>';
-      else if (p.t !== "can" && p.pk && u.l != null) h += '<span class="small muted">' + (u.auto ? "Списала по рецепту — " : "") + "осталось ≈ " + fmtQ(u.l * p.pk, p.u) + ((p.packs || 1) > 1 && u.l <= 0.02 ? ", открою новую упаковку" : "") + "</span>";
+      else if (p.t !== "can" && p.pk && u.l != null) h += '<span class="small muted">' + (u.auto ? "ушло в блюдо, " : "") + "осталось ≈ " + fmtQ(u.l * p.pk, p.u) + ((p.packs || 1) > 1 && u.l <= 0.02 ? ", открою новую упаковку" : "") + "</span>";
       if (!u.gone && p.t !== "can" && p.t !== "count") h += '<span style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px">' + [[0.1, "Нет"], [0.35, "Мало"], [0.6, "½"], [1, "Полная"]].map((o) => '<button class="chip' + (Math.abs((u.l || 0) - o[0]) < 0.13 ? " on" : "") + '" style="min-height:34px;padding:0 2px;font-size:12px" data-a="ckLevel" data-id="' + pid + '" data-v="' + o[0] + '">' + o[1] + "</button>").join("") + "</span>";
       h += '</span><button class="chip' + (u.gone ? " on" : "") + '" style="min-height:34px;padding:0 8px;font-size:12px" data-a="ckGone" data-id="' + pid + '">' + (u.gone ? "Вернуть" : "Всё") + "</button></div>";
     });
   }
-  h += '<div class="btns"><button class="btn" data-a="close">Отмена</button><button class="btn acc" style="flex:1.3" data-a="ckSave">Записать</button></div>';
+  h += '<div class="btns"><button class="btn" data-a="close">Отмена</button><button class="btn acc" style="flex:1.3" data-a="ckSave">Готово</button></div>';
   return h;
 }
 
@@ -982,7 +982,7 @@ const A = {
     if (sh.plan) { const pm = planMeal(sh.plan[0], sh.plan[1]); if (pm) pm.done = true; }
     if (sh.recId && sh.rate) { const r = S.recs.find((x) => x.id === sh.recId); if (r) r.rating = sh.rate; }
     gone.forEach((p) => shopAdd({ name: p.name, d: p.d, why: [["low", "закончилось"]] }));
-    ui.sheet = null; commit(); toast("Записала в дневник" + (gone.length ? ". Закончилось и ушло в закупки: " + gone.map((p) => p.name.toLowerCase()).join(", ") : ""));
+    ui.sheet = null; commit(); toast("Готово, приятного аппетита!" + (gone.length ? " Закончилось — добавила в покупки: " + gone.map((p) => p.name.toLowerCase()).join(", ") : ""));
   },
   /* дневник */
   dDay(d) { ui.dy.date = d.v; ui.dy.open = null; render(); },
@@ -1285,7 +1285,7 @@ function shMealRec(sh) {
   if (r.note) h += '<p class="p" style="padding:10px 12px;border-radius:14px;background:#EEEAF6;border:1px solid #D8D0EC">' + esc(r.note) + "</p>";
   h += '<section class="card"><h3>Ингредиенты</h3>' + r.ings.map((i) => { const st = ingStatus(i); const dot = st === null ? "background:#D9CBB8" : st === "no" ? "border:1.5px solid #B5562A;background:#fff" : "background:#4E9A64"; return '<div class="row" style="min-height:34px;border-top:1px solid var(--line2);gap:10px"><span class="ldot" style="flex:none;box-sizing:border-box;' + dot + '"></span><span style="flex:1;font-size:14px;font-weight:700">' + esc(i.n) + '</span><span style="font-size:13px;font-weight:800;color:#4F4237">' + esc(i.q) + "</span></div>"; }).join("") + "</section>";
   h += '<section style="display:flex;flex-direction:column;gap:8px"><h3>Приготовление</h3>' + stepsHTML(r.steps.map((s) => ({ text: s[0], device: s[1], tip: s[2] }))) + "</section>";
-  h += '<button class="btn acc" data-a="mrCooked">Приготовила — записать и списать продукты</button>';
+  h += '<button class="btn acc" data-a="mrCooked">Приготовила</button>';
   h += '<div class="btns"><button class="btn' + (sh.saved ? " green" : "") + '" data-a="mrSave"' + (sh.saved ? " disabled" : "") + ">" + (sh.saved ? "В рецептах ✓" : "В мои рецепты") + '</button><button class="btn" data-a="mrAgain">Другой рецепт</button></div>';
   return h;
 }
@@ -1360,7 +1360,8 @@ function chatSend(text) {
   ui.chat.msgs.push({ r: "u", t: text }); ui.chat.draft = ""; ui.chat.busy = true; ui.chat.err = ""; ui.view = "chat"; render(); chatScroll();
   aiCall(Object.assign(aiFamily(), { task: "chat", msgs: ui.chat.msgs.map((m) => ({ r: m.r, t: m.t })), codes: DICT_LIST.filter((d) => d.slot && !d.virtual).map((d) => [d.id, d.n]) })).then((r) => {
     const rec = r.recipe && Array.isArray(r.recipe.ings) && r.recipe.ings.length ? aiClean(r.recipe) : null;
-    ui.chat.msgs.push({ r: "a", t: String(r.reply || (rec ? "Вот рецепт." : "…")).slice(0, 3000), rec: rec });
+    const opts = rec ? [] : (Array.isArray(r.options) ? r.options : []).map((o) => String(o || "").trim().slice(0, 80)).filter(Boolean).slice(0, 4);
+    ui.chat.msgs.push({ r: "a", t: String(r.reply || (rec ? "Вот рецепт." : "…")).slice(0, 3000), rec: rec, opts: opts });
     ui.chat.busy = false; if (ui.view === "chat") { render(); chatScroll(); }
   }, (e) => { ui.chat.busy = false; ui.chat.err = e.message; ui.chat.msgs.pop(); ui.chat.draft = text; if (ui.view === "chat") render(); });
 }
@@ -1372,7 +1373,11 @@ function vChat() {
     if (m.r === "u") h += '<div style="align-self:flex-end;max-width:85%;padding:10px 14px;border-radius:18px 18px 4px 18px;background:#F6E3B0;font-size:15px;font-weight:600;line-height:1.45;white-space:pre-wrap">' + esc(m.t) + "</div>";
     else {
       h += '<div style="align-self:flex-start;max-width:92%;padding:12px 14px;border-radius:18px 18px 18px 4px;background:#fff;border:1px solid var(--line);font-size:15px;font-weight:600;line-height:1.5;white-space:pre-wrap;display:flex;flex-direction:column;gap:10px"><span>' + esc(m.t) + "</span>";
-      if (m.rec) h += '<button class="btn acc" style="white-space:normal;min-height:52px;line-height:1.25" data-a="chatRec" data-i="' + i + '">Рецепт по шагам: ' + esc(m.rec.name) + "</button>";
+      if (m.rec) {
+        h += '<button class="btn acc" style="white-space:normal;min-height:52px;line-height:1.25" data-a="chatRec" data-i="' + i + '">Открыть рецепт: ' + esc(m.rec.name) + "</button>";
+        h += '<div class="btns"><button class="btn' + (m.saved ? " green" : "") + '" style="font-size:14px" data-a="chatSave" data-i="' + i + '"' + (m.saved ? " disabled" : "") + ">" + (m.saved ? "В рецептах ✓" : "В мои рецепты") + '</button><button class="btn" style="font-size:14px" data-a="chatCooked" data-i="' + i + '">Приготовила</button></div>';
+      }
+      if (m.opts && m.opts.length && i === ui.chat.msgs.length - 1 && !ui.chat.busy) h += '<span class="small muted">Выбери — пришлю рецепт:</span>' + m.opts.map((o, k) => '<button class="btn" style="white-space:normal;min-height:48px;line-height:1.25;justify-content:flex-start;text-align:left;font-size:15px" data-a="chatOpt" data-i="' + i + '" data-k="' + k + '">' + esc(o) + "</button>").join("");
       h += "</div>";
     }
   });
@@ -1507,6 +1512,9 @@ Object.assign(A, {
   chatSend() { const el = $("#chatQ"); chatSend(el ? el.value : ui.chat.draft); },
   chatPreset() { chatSend("Что мне приготовить из того, что есть дома? Предложи 2–3 варианта."); },
   chatNew() { ui.chat = { msgs: [], busy: false, err: "", draft: "" }; render(); setTimeout(() => { const i = $("#chatQ"); if (i) i.focus(); }, 60); },
+  chatOpt(d) { const m = ui.chat.msgs[Number(d.i)]; const o = m && m.opts && m.opts[Number(d.k)]; if (o) chatSend("Давай рецепт: " + o); },
+  chatSave(d) { const m = ui.chat.msgs[Number(d.i)]; if (!m || !m.rec || m.saved) return; S.recs.unshift(aiToRecipe(m.rec)); m.saved = true; commit(); toast("Сохранила в рецепты: " + m.rec.name); },
+  chatCooked(d) { const m = ui.chat.msgs[Number(d.i)]; if (!m || !m.rec) return; ui.sheet = { type: "mealRec", date: null, slot: mealByTime(), meal: { name: m.rec.name, her: "", him: "", uses: [] }, res: m.rec, busy: false, err: "", saved: !!m.saved }; A.mrCooked(); },
   chatRec(d) { const m = ui.chat.msgs[Number(d.i)]; if (m && m.rec) openMealRec({ meal: { name: m.rec.name, her: "", him: "", uses: [], rec: m.rec }, stock: false }); },
   pCat(d) { const p = prodById(ui.sheet.id); p.cat = d.v; commit(); },
   addCat(d) { ui.sheet.cat = d.v; render(); },
@@ -1517,7 +1525,7 @@ Object.assign(A, {
   mrSave() { const r = ui.sheet.res; if (!r) return; S.recs.unshift(aiToRecipe(r)); ui.sheet.saved = true; commit(); toast("Сохранила в рецепты: " + r.name); },
   mrCooked() {
     const sh = ui.sheet, r = sh.res; if (!r) return;
-    openCook({ name: r.name, kcal: r.kcal, p: r.p, cols: r.ings.filter((i) => i.d && DICT[i.d]).map((i) => DICT[i.d].c).slice(0, 6), ings: r.ings.map((i) => i.n + " " + i.q).join(", "), uses: r.ings.filter((i) => i.d && !STAPLES[i.d] && !/мише/i.test(i.n)).map((i) => ({ d: i.d, g: i.g || 0 })), ds: r.ings.filter((i) => i.d && i.g).map((i) => i.d), src: sh.date ? "Из меню" : "Из того, что дома", plan: sh.date ? [sh.date, sh.slot] : null });
+    openCook({ name: r.name, kcal: r.kcal, p: r.p, cols: r.ings.filter((i) => i.d && DICT[i.d]).map((i) => DICT[i.d].c).slice(0, 6), ings: r.ings.map((i) => i.n + " " + i.q).join(", "), uses: r.ings.filter((i) => !(i.d && STAPLES[i.d]) && !/мише/i.test(i.n)).map((i) => ({ d: i.d, g: i.g || 0, n: i.n })), ds: r.ings.filter((i) => i.d && i.g).map((i) => i.d), src: sh.date ? "Из меню" : "Из того, что дома", plan: sh.date ? [sh.date, sh.slot] : null });
     ui.sheet.meal = sh.slot === "l" || sh.slot === "d" ? sh.slot : mealByTime(); render();
   },
   nowGo() { aiNow(); },

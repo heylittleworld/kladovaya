@@ -1283,11 +1283,50 @@ function shMealRec(sh) {
   if (!r) return h;
   h += '<span class="small muted">' + r.time + " мин · " + esc(r.serv) + (r.kcal ? " · ≈ " + r.kcal + " ккал" : "") + (r.p ? " · белок " + r.p + " г" : "") + (m.her || m.him ? " · цифры — твоя порция" : "") + "</span>";
   if (r.note) h += '<p class="p" style="padding:10px 12px;border-radius:14px;background:#EEEAF6;border:1px solid #D8D0EC">' + esc(r.note) + "</p>";
+  const inp = "min-height:40px;border-radius:10px;border:1px solid #D9CBB8;background:#fff;padding:0 10px;font-family:inherit;font-weight:700;color:inherit";
+  if (sh.edit) {
+    h += '<section class="card" style="gap:8px"><h3>Ингредиенты</h3>' + r.ings.map((g, k) => '<div class="row" style="gap:6px"><input style="flex:1;min-width:0;' + inp + '" data-in="mrIngN" data-i="' + k + '" value="' + esc(g.n) + '" aria-label="Ингредиент"><input style="width:96px;' + inp + '" data-in="mrIngQ" data-i="' + k + '" value="' + esc(g.q) + '" aria-label="Сколько"><button class="ibtn" style="width:40px;height:40px" data-a="mrIngDel" data-i="' + k + '" aria-label="Убрать ' + esc(g.n) + '">' + ICON.x + "</button></div>").join("") + '<button class="btn ghost" style="min-height:44px" data-a="mrIngAdd">+ Ингредиент</button></section>';
+    h += '<section class="card" style="gap:8px"><h3>Шаги</h3>' + r.steps.map((st, k) => '<div class="row" style="gap:6px;align-items:flex-start"><span style="flex:none;width:24px;padding-top:10px;font-weight:800;text-align:center">' + (k + 1) + '</span><textarea rows="3" style="flex:1;min-width:0;padding:8px 10px;line-height:1.4;resize:vertical;' + inp + '" data-in="mrStep" data-i="' + k + '" aria-label="Шаг ' + (k + 1) + '">' + esc(st[0]) + '</textarea><button class="ibtn" style="width:40px;height:40px" data-a="mrStepDel" data-i="' + k + '" aria-label="Убрать шаг ' + (k + 1) + '">' + ICON.x + "</button></div>").join("") + '<button class="btn ghost" style="min-height:44px" data-a="mrStepAdd">+ Шаг</button></section>';
+    h += '<button class="btn acc" data-a="mrEdit">Готово — сохранить правки</button>';
+    return h;
+  }
   h += '<section class="card"><h3>Ингредиенты</h3>' + r.ings.map((i) => { const st = ingStatus(i); const dot = st === null ? "background:#D9CBB8" : st === "no" ? "border:1.5px solid #B5562A;background:#fff" : "background:#4E9A64"; return '<div class="row" style="min-height:34px;border-top:1px solid var(--line2);gap:10px"><span class="ldot" style="flex:none;box-sizing:border-box;' + dot + '"></span><span style="flex:1;font-size:14px;font-weight:700">' + esc(i.n) + '</span><span style="font-size:13px;font-weight:800;color:#4F4237">' + esc(i.q) + "</span></div>"; }).join("") + "</section>";
   h += '<section style="display:flex;flex-direction:column;gap:8px"><h3>Приготовление</h3>' + stepsHTML(r.steps.map((s) => ({ text: s[0], device: s[1], tip: s[2] }))) + "</section>";
-  h += '<button class="btn acc" data-a="mrCooked">Приготовила</button>';
-  h += '<div class="btns"><button class="btn' + (sh.saved ? " green" : "") + '" data-a="mrSave"' + (sh.saved ? " disabled" : "") + ">" + (sh.saved ? "В рецептах ✓" : "В мои рецепты") + '</button><button class="btn" data-a="mrAgain">Другой рецепт</button></div>';
+  // поменять рецепт
+  h += '<section class="card" style="gap:10px;background:#F7F4FB;border-color:#D8D0EC"><h3>Поменять рецепт</h3>';
+  if (sh.tweaking) h += '<p class="p" style="margin:0;font-weight:700">Переделываю… обычно 10–30 секунд</p>';
+  else {
+    h += '<div class="chips">' + ["Проще", "Быстрее", "Больше белка", "На двоих с Мишей", "Только из того, что дома"].map((t) => '<button class="chip" data-a="mrTweak" data-v="' + t + '">' + t + "</button>").join("") + "</div>";
+    h += '<div class="row" style="gap:6px"><input class="in" id="mrWish" data-in="mrWish" value="' + esc(sh.wish || "") + '" placeholder="Своё: без сливок, вместо риса гречка…"><button class="btn acc" style="flex:none;padding:0 14px" data-a="mrTweakGo">Переделать</button></div>';
+    if (sh.tweakErr) h += '<p class="small" style="color:#C2452F;margin:0">' + esc(sh.tweakErr) + "</p>";
+    h += '<button class="btn" style="min-height:44px" data-a="mrEdit">Поправить вручную</button>';
+  }
+  h += "</section>";
+  h += '<div class="btns"><button class="btn' + (sh.saved ? " green" : "") + '" data-a="mrSave"' + (sh.saved ? " disabled" : "") + ">" + (sh.saved ? "В рецептах ✓" : "В мои рецепты") + '</button><button class="btn acc" data-a="mrCooked">Приготовила</button></div>';
+  h += '<p class="small muted" style="margin:0;text-align:center">«Приготовила» сначала покажет, что уберу из «Дома», — можно поправить или отменить.</p>';
+  h += '<button class="btn ghost" style="min-height:44px" data-a="mrAgain">Совсем другой рецепт</button>';
   return h;
+}
+
+function recipeText(r) {
+  return "Рецепт «" + r.name + "», " + r.time + " мин, " + r.serv + ".\nИнгредиенты: " + r.ings.map((i) => i.n + " — " + i.q).join("; ") + ".\nШаги: " + r.steps.map((st, k) => (k + 1) + ") " + st[0]).join(" ");
+}
+function mrSetRes(sh, res) {
+  sh.res = res; sh.saved = false;
+  if (sh.date) { const m = planMeal(sh.date, sh.slot); if (m) m.rec = res; }
+  if (sh.chatIdx != null && ui.chat.msgs[sh.chatIdx]) { ui.chat.msgs[sh.chatIdx].rec = res; ui.chat.msgs[sh.chatIdx].saved = false; }
+}
+function mrTweak(wish) {
+  const sh = ui.sheet; wish = String(wish || "").trim(); if (!wish || !sh || !sh.res || sh.tweaking) return;
+  sh.tweaking = true; sh.tweakErr = ""; render();
+  const msg = recipeText(sh.res) + "\n\nИзмени этот рецепт: " + wish + ". Пришли изменённый рецепт целиком в поле recipe, а в reply — одно предложение, что поменяла.";
+  aiCall(Object.assign(aiFamily(), { task: "chat", msgs: [{ r: "u", t: msg }], codes: DICT_LIST.filter((d) => d.slot && !d.virtual).map((d) => [d.id, d.n]) })).then((r) => {
+    sh.tweaking = false;
+    if (!r.recipe || !Array.isArray(r.recipe.ings) || !r.recipe.ings.length) { sh.tweakErr = r.reply ? String(r.reply).slice(0, 300) : "Не получилось переделать — попробуй сформулировать иначе"; if (ui.sheet === sh) render(); return; }
+    mrSetRes(sh, aiClean(r.recipe)); sh.wish = ""; commit(true);
+    if (ui.sheet === sh) { render(); const el = $("#sheet .sheet"); if (el) el.scrollTop = 0; }
+    toast(r.reply ? String(r.reply).slice(0, 160) : "Переделала рецепт");
+  }, (e) => { sh.tweaking = false; sh.tweakErr = e.message; if (ui.sheet === sh) render(); });
 }
 
 /* ---------- что поесть прямо сейчас ---------- */
@@ -1515,12 +1554,19 @@ Object.assign(A, {
   chatOpt(d) { const m = ui.chat.msgs[Number(d.i)]; const o = m && m.opts && m.opts[Number(d.k)]; if (o) chatSend("Давай рецепт: " + o); },
   chatSave(d) { const m = ui.chat.msgs[Number(d.i)]; if (!m || !m.rec || m.saved) return; S.recs.unshift(aiToRecipe(m.rec)); m.saved = true; commit(); toast("Сохранила в рецепты: " + m.rec.name); },
   chatCooked(d) { const m = ui.chat.msgs[Number(d.i)]; if (!m || !m.rec) return; ui.sheet = { type: "mealRec", date: null, slot: mealByTime(), meal: { name: m.rec.name, her: "", him: "", uses: [] }, res: m.rec, busy: false, err: "", saved: !!m.saved }; A.mrCooked(); },
-  chatRec(d) { const m = ui.chat.msgs[Number(d.i)]; if (m && m.rec) openMealRec({ meal: { name: m.rec.name, her: "", him: "", uses: [], rec: m.rec }, stock: false }); },
+  chatRec(d) { const m = ui.chat.msgs[Number(d.i)]; if (m && m.rec) { openMealRec({ meal: { name: m.rec.name, her: "", him: "", uses: [], rec: m.rec }, stock: false }); ui.sheet.chatIdx = Number(d.i); ui.sheet.saved = !!m.saved; render(); } },
   pCat(d) { const p = prodById(ui.sheet.id); p.cat = d.v; commit(); },
   addCat(d) { ui.sheet.cat = d.v; render(); },
   pmBuild() { aiPlan(); },
   pmSwap(d) { aiSwap(d.v, d.s); },
   mrOpen(d) { openMealRec({ date: d.v, slot: d.s }); },
+  mrTweak(d) { mrTweak(d.v); },
+  mrTweakGo() { const el = $("#mrWish"); mrTweak(el ? el.value : ui.sheet.wish); },
+  mrEdit() { const sh = ui.sheet; if (sh.edit) { sh.res.ings = sh.res.ings.filter((g) => g.n.trim()); sh.res.steps = sh.res.steps.filter((st) => st[0].trim()); mrSetRes(sh, sh.res); commit(true); toast("Сохранила правки"); } sh.edit = !sh.edit; render(); const el = $("#sheet .sheet"); if (el) el.scrollTop = 0; },
+  mrIngDel(d) { ui.sheet.res.ings.splice(Number(d.i), 1); render(); },
+  mrIngAdd() { ui.sheet.res.ings.push({ n: "", q: "", d: null, g: null }); render(); const ins = document.querySelectorAll('[data-in="mrIngN"]'); if (ins.length) ins[ins.length - 1].focus(); },
+  mrStepDel(d) { ui.sheet.res.steps.splice(Number(d.i), 1); render(); },
+  mrStepAdd() { ui.sheet.res.steps.push(["", "", ""]); render(); const ts = document.querySelectorAll('[data-in="mrStep"]'); if (ts.length) ts[ts.length - 1].focus(); },
   mrAgain() { const sh = ui.sheet; sh.res = null; sh.saved = false; mealRecGo(sh); },
   mrSave() { const r = ui.sheet.res; if (!r) return; S.recs.unshift(aiToRecipe(r)); ui.sheet.saved = true; commit(); toast("Сохранила в рецепты: " + r.name); },
   mrCooked() {
@@ -1532,7 +1578,7 @@ Object.assign(A, {
   nowPick(d) { const o = ui.sheet.opts[Number(d.i)]; if (o) openMealRec({ meal: o, stock: true }); },
   shCopyG(d) { const t = shopGroupText(!!d.v); const ok = () => toast("Скопировала " + t.split("\n").length + " " + plural(t.split("\n").length, "позицию", "позиции", "позиций") + " — вставь в доставку или отправь Мише"); try { navigator.clipboard.writeText(t).then(ok, () => { fallbackCopy(t); ok(); }); } catch (e) { fallbackCopy(t); ok(); } }
 });
-Object.assign(IN, { pmWish(v) { ui.pm.wish = v; }, chatDraft(v) { ui.chat.draft = v; } });
+Object.assign(IN, { mrWish(v) { ui.sheet.wish = v; }, mrIngN(v, el) { const g = ui.sheet.res.ings[Number(el.dataset.i)]; if (g) { g.n = v; g.d = null; } }, mrIngQ(v, el) { const g = ui.sheet.res.ings[Number(el.dataset.i)]; if (g) { g.q = v; g.g = null; } }, mrStep(v, el) { const st = ui.sheet.res.steps[Number(el.dataset.i)]; if (st) st[0] = v; }, pmWish(v) { ui.pm.wish = v; }, chatDraft(v) { ui.chat.draft = v; } });
 Object.assign(CH, { receipt(v, el) { const f = el.files && el.files[0]; if (f) photoStart(f, { receipt: true }); el.value = ""; } });
 
 /* ---------- запуск ---------- */

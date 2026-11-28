@@ -1365,22 +1365,45 @@ function qtyShort(p) {
   const l = p.l || 0, w = l >= 0.8 ? "полная" : l >= 0.45 ? "половина" : l >= 0.2 ? "мало" : "почти нет";
   return (n > 1 ? n + " уп. · " : "") + w;
 }
+
+/* значки продуктов: подбираются по названию, иначе — по категории */
+const CAT_EMO = { veg: "🥕", dairy: "🥛", protein: "🐟", grocery: "🌾", nuts: "🥜", sauce: "🫙", frozen: "❄️", other: "🍽️" };
+const FOOD_EMO = [
+  [/кокос/, "🥥"], [/арахисов/, "🥜"], [/сливочн.*масл|масл.*сливочн/, "🧈"], [/оливк|маслин/, "🫒"], [/масло/, "🫗"],
+  [/мороже/, "🍨"], [/пельмен|вареник|хинкал/, "🥟"], [/пицц/, "🍕"], [/бульон|суп|борщ/, "🍲"], [/остатк|заготовк/, "🍱"],
+  [/яйц|яйко/, "🥚"], [/сыр|фет|моцарел|пармез|халуми|брынз|рикот|маскарпоне|творог|творож/, "🧀"],
+  [/молок|кефир|йогурт|ряженк|сливк|сметан|айран/, "🥛"],
+  [/креветк|кальмар|мидии|морепрод/, "🦐"], [/лосос|форел|сёмг|семг|рыб|треск|минта|тунец|скумбр|сельд|судак|дорад|сибас|горбуш/, "🐟"],
+  [/куриц|курин|индейк|бедр|крыл/, "🍗"], [/колбас|ветчин|бекон|сосиск|сардельк/, "🥓"], [/свинин|говяд|фарш|мяс|котлет|телят|баран/, "🥩"],
+  [/тофу/, "🧊"], [/огур/, "🥒"], [/кабач|цукин/, "🥒"], [/черри|томат|помидор/, "🍅"], [/морков/, "🥕"], [/картоф|картош/, "🥔"],
+  [/тыкв/, "🎃"], [/баклаж/, "🍆"], [/перец|перц/, "🫑"], [/чеснок/, "🧄"], [/лук/, "🧅"], [/брокк|цветн.*капуст/, "🥦"], [/капуст|пекин|кимчи/, "🥬"],
+  [/шпинат|салат|рукол|айсберг|романо|мангольд/, "🥬"], [/зелень|кинз|петруш|укроп|базил|мят|тимьян|розмарин/, "🌿"], [/гриб|шампин|вешенк/, "🍄"],
+  [/авокад/, "🥑"], [/лимон|лайм/, "🍋"], [/апельсин|мандарин|грейпф/, "🍊"], [/яблок|гранат/, "🍎"], [/груш/, "🍐"], [/банан/, "🍌"], [/клубн|малин|вишн|ягод/, "🍓"],
+  [/черник|голубик/, "🫐"], [/виноград|изюм/, "🍇"], [/кукуруз/, "🌽"], [/горош|эдамам|стручк/, "🫛"], [/нут|фасол|чечевиц|бобов|маш/, "🫘"],
+  [/рис/, "🍚"], [/макарон|паста|спагет|лапш|соба|удон|фунчоз|пенне|фузилл/, "🍝"], [/хлеб|лаваш|тост|батон|булк|тортил|пит/, "🍞"],
+  [/греч|булгур|киноа|кускус|овся|круп|пшен|перлов|мук|хлопь/, "🌾"], [/орех|миндал|кешью|фундук|фисташ/, "🥜"], [/семеч|кунжут|чиа|семен/, "🌻"],
+  [/мёд|сироп|варень|джем/, "🍯"], [/шоколад|какао/, "🍫"], [/кофе/, "☕"], [/чай/, "🍵"], [/соль|сахар|специ|приправ/, "🧂"], [/сок|вода|морс|лимонад/, "🧃"],
+  [/песто|соус|кетчуп|майонез|горчиц|уксус|соев|терияк|хумус|тахин|заправк/, "🫙"], [/свёкл|свекл|редис/, "🟣"]
+];
+function foodEmo(name, cat) { const n = String(name || "").toLowerCase(); for (const r of FOOD_EMO) if (r[0].test(n)) return r[1]; return CAT_EMO[cat] || "🍽️"; }
+function emoBadge(e, bg) { return '<span aria-hidden="true" style="flex:none;width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:21px;line-height:1;background:' + (bg || "#F4ECE0") + '">' + e + "</span>"; }
 const EXP_COL = { urgent: "#C2452F", soon: "#B07A10", fresh: "#6A5646", unknown: "#9A8B7C" };
 function homeRow(p) {
   const st = pStatus(p);
-  return '<button style="display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:6px 0;border:none;border-top:1px solid var(--line2);background:transparent;text-align:left;font-family:inherit;color:inherit;cursor:pointer" data-a="prod" data-id="' + p.id + '"><span style="flex:1;min-width:0;font-size:15px;font-weight:800;line-height:1.3">' + esc(p.name) + '</span><span style="flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:1px"><span style="font-size:13px;font-weight:700;color:#4F4237">' + esc(qtyShort(p)) + '</span><span style="font-size:12px;font-weight:800;color:' + EXP_COL[st] + '">' + (p.exp ? esc(expLabel(p)) : "") + "</span></span></button>";
+  return '<button style="display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:6px 0;border:none;border-top:1px solid var(--line2);background:transparent;text-align:left;font-family:inherit;color:inherit;cursor:pointer" data-a="prod" data-id="' + p.id + '">' + emoBadge(foodEmo(p.name, catOf(p)), (SHOP_CATS.find((c) => c[0] === catOf(p)) || [0, 0, "#F4ECE0"])[2]) + '<span style="flex:1;min-width:0;font-size:15px;font-weight:800;line-height:1.3">' + esc(p.name) + '</span><span style="flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:1px"><span style="font-size:13px;font-weight:700;color:#4F4237">' + esc(qtyShort(p)) + '</span><span style="font-size:12px;font-weight:800;color:' + EXP_COL[st] + '">' + (p.exp ? esc(expLabel(p)) : "") + "</span></span></button>";
 }
 function vHome() {
   const all = S.prods.filter((p) => !isEmptyP(p));
   let h = hdr(all.length + " " + plural(all.length, "продукт", "продукта", "продуктов"), "Дома");
-  h += '<div class="btns"><button class="btn acc" style="flex:1.3" data-a="add">' + ICON.plus + " Добавить</button>" + (aiOn() ? '<label class="btn" style="cursor:pointer;gap:8px">' + ICON.camera + 'По фото<input type="file" accept="image/*" data-ch="photo" style="display:none"></label>' : "") + "</div>";
+  h += '<button class="btn acc" style="min-height:52px" data-a="add">' + ICON.plus + " Добавить продукт</button>";
+  if (aiOn()) h += '<div class="btns"><label class="btn" style="cursor:pointer;gap:4px;flex-direction:column;min-height:64px;line-height:1.15">' + ICON.camera + '<span>Фото чека</span><input type="file" accept="image/*" data-ch="receipt" style="display:none"></label><label class="btn" style="cursor:pointer;gap:4px;flex-direction:column;min-height:64px;line-height:1.15">' + ICON.camera + '<span>Фото продуктов</span><input type="file" accept="image/*" data-ch="photo" style="display:none"></label></div>';
   const soon = all.filter((p) => pStatus(p) === "urgent" || pStatus(p) === "soon").sort((a, b) => (a.exp < b.exp ? -1 : 1));
-  if (soon.length) h += '<section class="card" style="gap:0;border-color:#EBC9A8;background:#FFF6EE"><span style="font-size:14px;font-weight:800;color:#B5562A;padding-bottom:4px">Пора доесть</span>' + soon.map(homeRow).join("") + "</section>";
+  if (soon.length) h += '<section class="card" style="gap:0;padding:0;overflow:hidden;border-color:#EBC9A8"><div style="display:flex;align-items:center;gap:10px;padding:10px 14px;background:#F9D9C4"><span aria-hidden="true" style="font-size:22px;line-height:1">⏰</span><span style="flex:1;font-family:Lora,Georgia,serif;font-size:18px;font-weight:700;color:#8A3A16">Пора доесть</span><span style="font-size:13px;font-weight:800;color:#4F4237;background:rgba(255,255,255,.7);border-radius:999px;padding:2px 10px">' + soon.length + '</span></div><div style="padding:0 14px 4px;background:#FFF8F2">' + soon.map(homeRow).join("").replace("border-top:1px solid var(--line2)", "border-top:none") + "</div></section>";
   if (!all.length) h += '<div class="empty"><h3>Пока пусто</h3><p class="p">Добавь продукты вручную, по фото или сфоткай чек в «Покупках».</p></div>';
   SHOP_CATS.forEach((c) => {
     const its = all.filter((p) => catOf(p) === c[0] && soon.indexOf(p) < 0).sort((a, b) => a.name.localeCompare(b.name, "ru"));
     if (!its.length) return;
-    h += '<section class="card" style="gap:0"><span style="font-size:14px;font-weight:800;padding-bottom:4px">' + c[1] + ' <span class="muted" style="font-weight:700">· ' + its.length + "</span></span>" + its.map(homeRow).join("") + "</section>";
+    h += '<section class="card" style="gap:0;padding:0;overflow:hidden"><div style="display:flex;align-items:center;gap:10px;padding:10px 14px;background:' + c[2] + '"><span aria-hidden="true" style="font-size:22px;line-height:1">' + CAT_EMO[c[0]] + '</span><span style="flex:1;font-family:Lora,Georgia,serif;font-size:18px;font-weight:700">' + c[1] + '</span><span style="font-size:13px;font-weight:800;color:#4F4237;background:rgba(255,255,255,.7);border-radius:999px;padding:2px 10px">' + its.length + '</span></div><div style="padding:0 14px 4px">' + its.map(homeRow).join("").replace("border-top:1px solid var(--line2)", "border-top:none") + "</div></section>";
   });
   return h;
 }
@@ -1421,13 +1444,13 @@ function shopGroupText(fresh) {
 }
 function shopRow(x) {
   const tags = x.why.map((w) => '<span class="tag" style="font-size:11px;font-weight:700;background:' + (WHY[w[0]] || WHY.manual)[0] + ";color:" + (WHY[w[0]] || WHY.manual)[1] + '">' + esc((w[0] === "recipe" || w[0] === "idea" ? "для: " : "") + w[1]) + "</span>").join("");
-  return '<label class="check"><input type="checkbox" data-ch="shDone" data-id="' + x.id + '"><span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px"><span style="font-size:15px;font-weight:800">' + esc(x.name) + "</span>" + (tags ? '<span class="chips" style="gap:4px">' + tags + "</span>" : "") + '</span><span style="font-size:13px;font-weight:800;color:#4F4237;text-align:right">' + esc(x.qty) + '</span><button class="x" style="border:none;background:transparent;width:36px;height:44px" data-a="shDel" data-id="' + x.id + '" aria-label="Удалить ' + esc(x.name) + '">' + ICON.x + "</button></label>";
+  return '<label class="check"><input type="checkbox" data-ch="shDone" data-id="' + x.id + '">' + emoBadge(foodEmo(x.name, x.cat)) + '<span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px"><span style="font-size:15px;font-weight:800">' + esc(x.name) + "</span>" + (tags ? '<span class="chips" style="gap:4px">' + tags + "</span>" : "") + '</span><span style="font-size:13px;font-weight:800;color:#4F4237;text-align:right">' + esc(x.qty) + '</span><button class="x" style="border:none;background:transparent;width:36px;height:44px" data-a="shDel" data-id="' + x.id + '" aria-label="Удалить ' + esc(x.name) + '">' + ICON.x + "</button></label>";
 }
 function vShop2() {
   const todo = S.shop.filter((x) => !x.done), done = S.shop.filter((x) => x.done);
   const p = getPlan();
   let h = hdr(p && p.days.some((d) => d.date >= today()) ? "Под меню и то, что закончилось" : todo.length ? "Осталось купить " + todo.length : "Список пуст", "Покупки", '<button class="ibtn" data-a="share" aria-label="Поделиться всем списком">' + ICON.share + "</button>");
-  h += '<label class="btn acc" style="min-height:64px;font-size:17px;gap:10px;cursor:pointer"' + (aiOn() ? "" : ' aria-disabled="true"') + ">" + ICON.camera + 'Сфоткать чек<input type="file" accept="image/*" data-ch="receipt" style="display:none"></label>';
+  h += '<label class="btn" style="min-height:48px;font-size:15px;gap:10px;cursor:pointer"' + (aiOn() ? "" : ' aria-disabled="true"') + ">" + ICON.camera + 'Купила — сфоткать чек<input type="file" accept="image/*" data-ch="receipt" style="display:none"></label>';
   [[true, "Свежее — заехать по пути", "портится быстро"], [false, "База — в доставку", "можно заказать заранее"]].forEach((g) => {
     const its = todo.filter((x) => isFresh(x) === g[0]);
     if (!its.length) return;

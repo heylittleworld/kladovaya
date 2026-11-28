@@ -815,12 +815,12 @@ function viewHTML() { if (ui.view === "cook" || ui.view === "today" || ui.view =
 function sheetHTML() {
   const sh = ui.sheet; let body = "";
   if (sh.type === "prod") body = shProd2(sh); else if (sh.type === "add") body = shAdd2(sh); else if (sh.type === "cook") body = shCook(sh);
-  else if (sh.type === "dAdd") body = shDiaryAdd(sh); else if (sh.type === "share") body = shShare(sh); else if (sh.type === "aiRec") body = shAiRec(sh); else if (sh.type === "photo") body = shPhoto(sh); else if (sh.type === "mealRec") body = shMealRec(sh); else if (sh.type === "now") body = shNow(sh);
+  else if (sh.type === "dAdd") body = shDiaryAdd(sh); else if (sh.type === "share") body = shShare(sh); else if (sh.type === "aiRec") body = shAiRec(sh); else if (sh.type === "photo") body = shPhoto(sh); else if (sh.type === "mealRec") body = shMealRec(sh); else if (sh.type === "mealEdit") body = shMealEdit(sh); else if (sh.type === "toMenu") body = shToMenu(sh); else if (sh.type === "now") body = shNow(sh);
   else if (sh.type === "saveRec") body = '<h2>Сохранить рецепт</h2><label class="lbl">Название<input class="in" id="srName" data-in="srName" value="' + esc(sh.name) + '"></label><div class="btns"><button class="btn" data-a="close">Отмена</button><button class="btn acc" data-a="srSave">Сохранить</button></div>';
   else if (sh.type === "gone") body = "<h2>" + esc(sh.name) + ' закончилось</h2><p class="p">Добавить в список покупок?</p><div class="btns"><button class="btn" data-a="close">Нет</button><button class="btn acc" data-a="goneShop">Да, в закупки</button></div>';
   else if (sh.type === "confirm") body = "<h2>" + esc(sh.title) + '</h2><p class="p">' + esc(sh.text) + '</p><div class="btns"><button class="btn" data-a="close">Отмена</button><button class="btn acc" data-a="confirmYes">' + esc(sh.yes) + "</button></div>";
   if (!body) { ui.sheet = null; return ""; }
-  return '<button class="backdrop" data-a="close" aria-label="Закрыть"></button><div class="sheet" role="dialog" aria-modal="true"><div class="grip"></div>' + body + "</div>";
+  return '<button class="backdrop" data-a="close" aria-label="Закрыть"></button><div class="sheet" role="dialog" aria-modal="true">' + body + "</div>";
 }
 function render() {
   if (!ready) return;
@@ -1231,7 +1231,7 @@ function aiPlan() {
     const old = getPlan();
     if (old) planBuyDrop(old.days.reduce((a, d) => a.concat([d.date + ":l", d.date + ":d"]), []));
     if (ui.pm.meals !== "ld") raw.forEach((x) => { if (x) x[ui.pm.meals === "d" ? "l" : "d"] = null; });
-    const plan = { made: today(), n: n, prep: String(r.prep || "").slice(0, 400), days: dates.map((d, i) => ({ date: d, l: ui.pm.meals !== "d" ? cleanMeal(raw[i] && raw[i].l, "l") : null, d: ui.pm.meals !== "l" ? cleanMeal(raw[i] && raw[i].d, "d") : null })) };
+    const plan = { made: today(), n: n, prep: String(r.prep || "").slice(0, 400), days: dates.map((d, i) => ({ date: d, l: ui.pm.meals !== "d" && raw[i] && raw[i].l && raw[i].l.name ? cleanMeal(raw[i].l, "l") : null, d: ui.pm.meals !== "l" && raw[i] && raw[i].d && raw[i].d.name ? cleanMeal(raw[i].d, "d") : null })) };
     setPlan(plan);
     (Array.isArray(r.buy) ? r.buy : []).slice(0, 40).forEach((b) => {
       const keys = (Array.isArray(b.for) ? b.for : []).map((c) => { const m = String(c).match(/^(\d+)\s*([ld])/i); return m && dates[Number(m[1]) - 1] ? dates[Number(m[1]) - 1] + ":" + m[2].toLowerCase() : null; }).filter(Boolean);
@@ -1243,11 +1243,11 @@ function aiPlan() {
 }
 function aiSwap(date, slot) {
   if (ui.pm.busy) return;
-  const p = getPlan(), m = planMeal(date, slot); if (!p || !m) return;
+  const p = getPlan(), m = planMeal(date, slot); if (!p || !planDay(date)) return;
   const key = date + ":" + slot;
   ui.pm.busy = key; ui.pm.err = ""; render();
   const others = []; p.days.forEach((d) => ["l", "d"].forEach((s) => { if (d[s] && d.date + ":" + s !== key) others.push(d[s].name); }));
-  aiCall(Object.assign(aiFamily(), { task: "swap", slot: slot, day: WDF[wdIdx(date)] + ", " + fmtD(date), old: m.name, others: others, shop: S.shop.filter((x) => !x.done).map((x) => x.name) })).then((r) => {
+  aiCall(Object.assign(aiFamily(), { task: "swap", slot: slot, day: WDF[wdIdx(date)] + ", " + fmtD(date), old: m ? m.name : "ничего (пустое место — предложи блюдо)", others: others, shop: S.shop.filter((x) => !x.done).map((x) => x.name) })).then((r) => {
     planBuyDrop([key]);
     planDay(date)[slot] = cleanMeal(r.meal, slot);
     (Array.isArray(r.buy) ? r.buy : []).slice(0, 5).forEach((b) => planBuyAdd(b, [key]));
@@ -1329,6 +1329,50 @@ function mrTweak(wish) {
   }, (e) => { sh.tweaking = false; sh.tweakErr = e.message; if (ui.sheet === sh) render(); });
 }
 
+
+/* ---------- изменить блюдо в меню ---------- */
+function shMealEdit(sh) {
+  const m = planMeal(sh.date, sh.slot);
+  let h = '<div class="between"><h2>' + cap(SLOTN[sh.slot]) + " · " + esc(dayTitle(sh.date).toLowerCase()) + '</h2><button class="ibtn" data-a="close" aria-label="Закрыть">' + ICON.x + "</button></div>";
+  if (m) h += '<p class="p" style="margin:0;font-weight:700">Сейчас: ' + esc(m.name) + "</p>";
+  h += '<button class="btn acc" data-a="meSwap"' + (aiOn() ? "" : " disabled") + ">" + (m ? "Предложи другое" : "Предложи блюдо") + "</button>";
+  h += '<section class="card" style="gap:8px"><span style="font-size:14px;font-weight:800">Вписать своё</span><input class="in" id="meName" data-in="meName" value="' + esc(sh.name || "") + '" placeholder="Например: гречка с грибами" enterkeyhint="done"><button class="btn" data-a="meOwn">Поставить в меню</button><span class="small muted">Рецепт по шагам нейронка напишет, когда откроешь блюдо.</span></section>';
+  if (m) h += '<button class="btn ghost" style="color:#B5562A" data-a="meDel">Убрать из меню</button>';
+  return h;
+}
+function nextDays(n) { const out = []; for (let i = 0; i < n; i++) out.push(addDays(today(), i)); return out; }
+function shToMenu(sh) {
+  let h = '<div class="between"><h2>Поставить в меню</h2><button class="ibtn" data-a="close" aria-label="Закрыть">' + ICON.x + "</button></div>";
+  h += '<p class="p" style="margin:0;font-weight:700">' + esc(sh.rec.name) + "</p>";
+  h += '<div class="lbl">День</div><div class="chips">' + nextDays(7).map((d) => '<button class="chip' + (sh.date === d ? " on" : "") + '" data-a="tmDay" data-v="' + d + '">' + (diffDays(today(), d) > 1 ? cap(WDS[wdIdx(d)]) + ", " + Number(d.slice(8)) : esc(dayTitle(d))) + "</button>").join("") + "</div>";
+  h += '<div class="lbl">Это будет</div><div class="lv">' + [["l", "Обед"], ["d", "Ужин"]].map((x) => '<button class="' + (sh.slot === x[0] ? "on" : "") + '" data-a="tmSlot" data-v="' + x[0] + '">' + x[1] + "</button>").join("") + "</div>";
+  const cur = planMeal(sh.date, sh.slot);
+  if (cur) h += '<p class="small" style="margin:0;color:#B5562A;font-weight:700">Заменит «' + esc(cur.name) + "»</p>";
+  h += '<p class="small muted" style="margin:0">Чего нет дома — добавлю в покупки.</p>';
+  h += '<button class="btn acc" data-a="tmGo">Поставить</button>';
+  return h;
+}
+function ensurePlanDay(date) {
+  let p = getPlan();
+  if (!p) { p = { made: today(), n: 0, prep: "", days: [] }; setPlan(p); }
+  let d = p.days.find((x) => x.date === date);
+  if (!d) { d = { date: date, l: null, d: null }; p.days.push(d); p.days.sort((a, b) => (a.date < b.date ? -1 : 1)); }
+  return d;
+}
+function putInMenu(date, slot, meal) {
+  const day = ensurePlanDay(date), key = date + ":" + slot;
+  planBuyDrop([key]); day[slot] = meal;
+  const need = [];
+  if (meal.rec) meal.rec.ings.forEach((i) => {
+    if (/мише/i.test(i.n) || (i.d && STAPLES[i.d]) || /^(соль|сахар|вода|специи)/i.test(i.n) || /масло (растит|олив|подсолн)/i.test(i.n)) return;
+    const st = ingStatus(i);
+    const home = (i.d && st && st !== "no") || S.prods.some((pp) => !isEmptyP(pp) && nameMatch(pp.name, i.n));
+    if (home) return;
+    const d = DICT[i.d];
+    planBuyAdd({ n: i.n, q: i.q, cat: (d && d.cat) || "other" }, [key]); need.push(i.n.toLowerCase());
+  });
+  return need;
+}
 /* ---------- что поесть прямо сейчас ---------- */
 function aiNow() {
   const sh = { type: "now", busy: true, err: "", opts: [] }; ui.sheet = sh; render();
@@ -1351,9 +1395,10 @@ function shNow(sh) {
 /* ==================== ГОТОВИМ (главный экран) ==================== */
 function pmSettingsHTML(p) {
   let h = '<section class="card big" style="gap:12px">';
-  h += '<div class="between"><span style="font-size:15px;font-weight:800">' + (p ? "Новое меню" : "Составить меню на ближайшие дни") + "</span>" + (p ? '<button class="ibtn" data-a="pmOpen" aria-label="Свернуть">' + ICON.x + "</button>" : "") + "</div>";
+  h += '<div class="between"><span style="font-size:15px;font-weight:800">' + (p ? "Пересоставить меню" : "Составить меню на ближайшие дни") + "</span>" + (p ? '<button class="ibtn" data-a="pmOpen" aria-label="Свернуть">' + ICON.x + "</button>" : "") + "</div>";
   h += '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">' + [3, 5, 7].map((n) => '<button class="chip' + (ui.pm.n === n ? " on" : "") + '" style="min-height:46px;justify-content:center;font-size:15px" data-a="pmN" data-v="' + n + '">' + n + " " + plural(n, "день", "дня", "дней") + "</button>").join("") + "</div>";
   h += '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">' + [["ld", "Обед и ужин"], ["d", "Только ужин"], ["l", "Только обед"]].map((m) => '<button class="chip' + (ui.pm.meals === m[0] ? " on" : "") + '" style="min-height:46px;justify-content:center;font-size:12px;padding:0 4px;text-align:center" data-a="pmMeals" data-v="' + m[0] + '">' + m[1] + "</button>").join("") + "</div>";
+  if (p) h += '<p class="small muted" style="margin:0">Меню всегда одно: новое заменит текущее, а покупки для старого я уберу и соберу заново.</p>';
   h += '<label class="lbl">Пожелание — необязательно<input class="in" id="pmWish" data-in="pmWish" value="' + esc(ui.pm.wish || "") + '" placeholder="Например: больше рыбы, в субботу гости"></label>';
   h += '<button class="btn acc" style="min-height:54px" data-a="pmBuild"' + (ui.pm.busy || !aiOn() ? " disabled" : "") + ">" + (ui.pm.busy === "plan" ? "Составляю… обычно до минуты" : "Составить меню и список покупок") + "</button>";
   if (!aiOn()) h += '<p class="small" style="color:#C2452F;margin:0">ИИ не подключён — см. инструкцию.</p>';
@@ -1363,23 +1408,26 @@ function menuDaysHTML(p) {
   const t = today();
   return p.days.filter((d) => d.date >= t).map((d) => {
     let h = '<section class="card" style="gap:8px"><span class="small" style="font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#6A5646">' + esc(dayTitle(d.date)) + "</span>";
+    const empty = [];
     [["l", "Обед", "#DDEDD3"], ["d", "Ужин", "#E5DFF3"]].forEach((s) => {
-      const m = d[s[0]]; if (!m) return;
+      const m = d[s[0]]; if (!m) { empty.push(s); return; }
       const busy = ui.pm.busy === d.date + ":" + s[0];
-      h += '<div class="row" style="gap:10px;align-items:center' + (m.done ? ";opacity:.6" : "") + '"><span class="pill" style="flex:none;width:52px;justify-content:center;text-align:center;background:' + s[2] + '">' + s[1] + '</span><button style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;text-align:left;border:none;background:transparent;padding:4px 0;font-family:inherit;color:inherit;cursor:pointer;min-height:44px" data-a="mrOpen" data-v="' + d.date + '" data-s="' + s[0] + '"><span style="font-size:15px;font-weight:800;line-height:1.3">' + esc(m.name) + (m.done ? " ✓" : "") + '</span><span class="small muted">' + esc(mealSub(m)) + '</span></button><button class="btn" style="flex:none;min-width:76px;min-height:44px;font-size:13px;padding:0 10px" data-a="pmSwap" data-v="' + d.date + '" data-s="' + s[0] + '"' + (ui.pm.busy ? " disabled" : "") + ">" + (busy ? "…" : "Другое") + "</button></div>";
+      h += '<div class="row" style="gap:10px;align-items:center' + (m.done ? ";opacity:.6" : "") + '"><span class="pill" style="flex:none;width:52px;justify-content:center;text-align:center;background:' + s[2] + '">' + s[1] + '</span><button style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;text-align:left;border:none;background:transparent;padding:4px 0;font-family:inherit;color:inherit;cursor:pointer;min-height:44px" data-a="mrOpen" data-v="' + d.date + '" data-s="' + s[0] + '"><span style="font-size:15px;font-weight:800;line-height:1.3">' + esc(m.name) + (m.done ? " ✓" : "") + '</span><span class="small muted">' + esc(mealSub(m)) + '</span></button><button class="btn" style="flex:none;min-width:84px;min-height:44px;font-size:13px;padding:0 10px" data-a="meOpen" data-v="' + d.date + '" data-s="' + s[0] + '"' + (ui.pm.busy ? " disabled" : "") + ">" + (busy ? "Думаю…" : "Изменить") + "</button></div>";
     });
+    if (empty.length) h += '<div class="btns">' + empty.map((s) => '<button class="btn ghost" style="min-height:40px;font-size:13px" data-a="meOpen" data-v="' + d.date + '" data-s="' + s[0] + '"' + (ui.pm.busy ? " disabled" : "") + ">+ " + s[1] + "</button>").join("") + "</div>";
     return h + "</section>";
   }).join("");
 }
+
 function vCook() {
-  const t = today(), p = getPlan(), live = p && p.days.some((d) => d.date >= t && (d.l || d.d));
+  const t = today(), p = getPlan(), live = p && p.days.some((d) => d.date >= t);
   let h = hdr(cap(WDF[wdIdx(t)]) + ", " + fmtD(t), "Готовим");
   if (ui.pm.err) h += '<p class="small" style="color:#C2452F;margin:0">' + esc(ui.pm.err) + "</p>";
   if (live) {
     h += menuDaysHTML(p);
     if (p.prep) h += '<p class="small muted" style="margin:0;padding:0 4px"><b>Заготовка:</b> ' + esc(p.prep) + "</p>";
     const n = S.shop.filter((x) => !x.done).length;
-    h += '<div class="btns"><button class="btn" style="flex:1.3;background:#EAF3E4;border-color:#C9DDBF;color:#2F4A22" data-a="go" data-v="shop">' + (n ? "Купить · " + n : "Покупать нечего ✓") + '</button><button class="btn" data-a="pmOpen">Новое меню</button></div><button class="btn ghost" style="min-height:40px;font-size:14px;color:#B5562A" data-a="pmClear">Очистить меню</button>';
+    h += '<div class="btns"><button class="btn" style="flex:1.3;background:#EAF3E4;border-color:#C9DDBF;color:#2F4A22" data-a="go" data-v="shop">' + (n ? "Купить · " + n : "Покупать нечего ✓") + '</button><button class="btn" data-a="pmOpen">Пересоставить</button></div><button class="btn ghost" style="min-height:40px;font-size:14px;color:#B5562A" data-a="pmClear">Очистить меню</button>';
     if (ui.pm.open) h += pmSettingsHTML(p);
   } else h += pmSettingsHTML(null);
   // посоветоваться
@@ -1414,7 +1462,7 @@ function vChat() {
       h += '<div style="align-self:flex-start;max-width:92%;padding:12px 14px;border-radius:18px 18px 18px 4px;background:#fff;border:1px solid var(--line);font-size:15px;font-weight:600;line-height:1.5;white-space:pre-wrap;display:flex;flex-direction:column;gap:10px"><span>' + esc(m.t) + "</span>";
       if (m.rec) {
         h += '<button class="btn acc" style="white-space:normal;min-height:52px;line-height:1.25" data-a="chatRec" data-i="' + i + '">Открыть рецепт: ' + esc(m.rec.name) + "</button>";
-        h += '<div class="btns"><button class="btn' + (m.saved ? " green" : "") + '" style="font-size:14px" data-a="chatSave" data-i="' + i + '"' + (m.saved ? " disabled" : "") + ">" + (m.saved ? "В рецептах ✓" : "В мои рецепты") + '</button><button class="btn" style="font-size:14px" data-a="chatCooked" data-i="' + i + '">Приготовила</button></div>';
+        h += '<div class="btns"><button class="btn' + (m.saved ? " green" : "") + '" style="font-size:14px" data-a="chatSave" data-i="' + i + '"' + (m.saved ? " disabled" : "") + ">" + (m.saved ? "В рецептах ✓" : "В мои рецепты") + '</button><button class="btn" style="font-size:14px" data-a="chatCooked" data-i="' + i + '">Приготовила</button></div><button class="btn' + (m.inMenu ? " green" : "") + '" style="font-size:14px;min-height:44px" data-a="chatMenu" data-i="' + i + '">' + (m.inMenu ? "В меню: " + esc(m.inMenu) + " ✓" : "Поставить в меню на…") + "</button>";
       }
       if (m.opts && m.opts.length && i === ui.chat.msgs.length - 1 && !ui.chat.busy) h += '<span class="small muted">Выбери — пришлю рецепт:</span>' + m.opts.map((o, k) => '<button class="btn" style="white-space:normal;min-height:48px;line-height:1.25;justify-content:flex-start;text-align:left;font-size:15px" data-a="chatOpt" data-i="' + i + '" data-k="' + k + '">' + esc(o) + "</button>").join("");
       h += "</div>";
@@ -1551,6 +1599,24 @@ Object.assign(A, {
   chatSend() { const el = $("#chatQ"); chatSend(el ? el.value : ui.chat.draft); },
   chatPreset() { chatSend("Что мне приготовить из того, что есть дома? Предложи 2–3 варианта."); },
   chatNew() { ui.chat = { msgs: [], busy: false, err: "", draft: "" }; render(); setTimeout(() => { const i = $("#chatQ"); if (i) i.focus(); }, 60); },
+  meOpen(d) { ui.sheet = { type: "mealEdit", date: d.v, slot: d.s, name: "" }; render(); },
+  meSwap() { const sh = ui.sheet; ui.sheet = null; aiSwap(sh.date, sh.slot); },
+  meOwn() {
+    const sh = ui.sheet, el = $("#meName"), name = String((el ? el.value : sh.name) || "").trim();
+    if (!name) { toast("Впиши название блюда"); return; }
+    putInMenu(sh.date, sh.slot, cleanMeal({ name: name, time: 30 }, sh.slot)); ui.sheet = null; commit(); toast("Поставила в меню: " + cap(name));
+  },
+  meDel() { const sh = ui.sheet, day = planDay(sh.date); if (!day) return; planBuyDrop([sh.date + ":" + sh.slot]); day[sh.slot] = null; ui.sheet = null; commit(); toast("Убрала из меню"); },
+  chatMenu(d) { const m = ui.chat.msgs[Number(d.i)]; if (!m || !m.rec) return; ui.sheet = { type: "toMenu", i: Number(d.i), rec: m.rec, date: today(), slot: new Date().getHours() < 15 ? "l" : "d" }; render(); },
+  tmDay(d) { ui.sheet.date = d.v; render(); },
+  tmSlot(d) { ui.sheet.slot = d.v; render(); },
+  tmGo() {
+    const sh = ui.sheet, r = sh.rec;
+    const meal = cleanMeal({ name: r.name, time: r.time, kcal: r.kcal, p: r.p }, sh.slot); meal.rec = r;
+    const need = putInMenu(sh.date, sh.slot, meal);
+    const m = ui.chat.msgs[sh.i]; if (m) m.inMenu = dayTitle(sh.date).replace(/, .*$/, "").toLowerCase() + ", " + SLOTN[sh.slot];
+    ui.sheet = null; commit(); toast("Поставила в меню" + (need.length ? ". В покупки: " + need.join(", ") : ". Всё нужное есть дома"));
+  },
   chatOpt(d) { const m = ui.chat.msgs[Number(d.i)]; const o = m && m.opts && m.opts[Number(d.k)]; if (o) chatSend("Давай рецепт: " + o); },
   chatSave(d) { const m = ui.chat.msgs[Number(d.i)]; if (!m || !m.rec || m.saved) return; S.recs.unshift(aiToRecipe(m.rec)); m.saved = true; commit(); toast("Сохранила в рецепты: " + m.rec.name); },
   chatCooked(d) { const m = ui.chat.msgs[Number(d.i)]; if (!m || !m.rec) return; ui.sheet = { type: "mealRec", date: null, slot: mealByTime(), meal: { name: m.rec.name, her: "", him: "", uses: [] }, res: m.rec, busy: false, err: "", saved: !!m.saved }; A.mrCooked(); },
@@ -1578,7 +1644,7 @@ Object.assign(A, {
   nowPick(d) { const o = ui.sheet.opts[Number(d.i)]; if (o) openMealRec({ meal: o, stock: true }); },
   shCopyG(d) { const t = shopGroupText(!!d.v); const ok = () => toast("Скопировала " + t.split("\n").length + " " + plural(t.split("\n").length, "позицию", "позиции", "позиций") + " — вставь в доставку или отправь Мише"); try { navigator.clipboard.writeText(t).then(ok, () => { fallbackCopy(t); ok(); }); } catch (e) { fallbackCopy(t); ok(); } }
 });
-Object.assign(IN, { mrWish(v) { ui.sheet.wish = v; }, mrIngN(v, el) { const g = ui.sheet.res.ings[Number(el.dataset.i)]; if (g) { g.n = v; g.d = null; } }, mrIngQ(v, el) { const g = ui.sheet.res.ings[Number(el.dataset.i)]; if (g) { g.q = v; g.g = null; } }, mrStep(v, el) { const st = ui.sheet.res.steps[Number(el.dataset.i)]; if (st) st[0] = v; }, pmWish(v) { ui.pm.wish = v; }, chatDraft(v) { ui.chat.draft = v; } });
+Object.assign(IN, { meName(v) { ui.sheet.name = v; }, mrWish(v) { ui.sheet.wish = v; }, mrIngN(v, el) { const g = ui.sheet.res.ings[Number(el.dataset.i)]; if (g) { g.n = v; g.d = null; } }, mrIngQ(v, el) { const g = ui.sheet.res.ings[Number(el.dataset.i)]; if (g) { g.q = v; g.g = null; } }, mrStep(v, el) { const st = ui.sheet.res.steps[Number(el.dataset.i)]; if (st) st[0] = v; }, pmWish(v) { ui.pm.wish = v; }, chatDraft(v) { ui.chat.draft = v; } });
 Object.assign(CH, { receipt(v, el) { const f = el.files && el.files[0]; if (f) photoStart(f, { receipt: true }); el.value = ""; } });
 
 /* ---------- запуск ---------- */

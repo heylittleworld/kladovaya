@@ -64,6 +64,7 @@ module.exports.handler = async function (event, context) {
   else if (body.task === "recipe") { messages = recipePrompt(body); temperature = 0.6; }
   else if (body.task === "plan") { messages = planPrompt(body); temperature = 0.7; maxTokens = "6000"; }
   else if (body.task === "swap") { messages = swapPrompt(body); temperature = 0.8; }
+  else if (body.task === "chat") { messages = chatPrompt(body); temperature = 0.6; }
   else if (body.task === "now") { messages = nowPrompt(body); temperature = 0.8; }
   else return reply(400, { error: "Неизвестная задача" });
 
@@ -84,7 +85,8 @@ module.exports.handler = async function (event, context) {
   }
   if (!res.ok) return reply(502, { error: "YandexGPT: " + ((j && j.error && (j.error.message || j.error.details)) || (j && j.message) || res.status) });
   const text = j && j.result && j.result.alternatives && j.result.alternatives[0] && j.result.alternatives[0].message && j.result.alternatives[0].message.text;
-  const data = extractJSON(text || "");
+  let data = extractJSON(text || "");
+  if (!data && body.task === "chat" && text) data = { reply: String(text).replace(/[*#`]/g, "").trim(), recipe: null };
   if (!data) return reply(502, { error: "ИИ ответил не в том формате, попробуй ещё раз", raw: str(text, 400) });
   return reply(200, { ok: true, data: data, usage: j.result.usage || null });
 };
@@ -202,7 +204,7 @@ function planPrompt(b) {
     { role: "system", text: "Ты шеф-повар домашней кухни и помощник по питанию. Составляешь простое и вкусное меню, чтобы человеку не нужно было думать, что приготовить и что купить. Пишешь по-русски. Отвечаешь ТОЛЬКО одним JSON-объектом, без пояснений и без markdown." },
     { role: "user", text:
       familyRules(b) + "\nЧто сейчас есть дома:\n" + stockLines(b) + "\n\n" +
-      "Составь обеды и ужины на эти дни:\n" + days + "\n" +
+      "Составь " + ({ l: "только обеды", d: "только ужины" }[b.meals] || "обеды и ужины") + " на эти дни:\n" + days + "\n" +
       "Код блюда: номер дня и буква: l — обед, d — ужин (например 1l, 1d, 2l).\n\n" +
       "Правила:\n" +
       "- В первые дни используй то, что «пора доесть» и «съесть за 2–3 дня».\n" +
@@ -212,10 +214,10 @@ function planPrompt(b) {
       "- Недавно ела (не повторяй): " + lst(b.recent) + ". Очень понравилось: " + lst(b.loved, 10) + ". Не понравилось: " + lst(b.disliked, 10) + ".\n" +
       "- Пожелание: " + (str(b.wish, 300) || "нет") + ".\n\n" +
       "Список покупок: только то, чего нет дома, количество сразу на все дни, с учётом порций мужа.\n" +
-      "Заготовки: 1–2 предложения, что сварить или запечь заранее одним заходом, чтобы потом готовить быстрее (или пусто).\n\n" +
+      "Заготовки: одно короткое предложение, что приготовить заранее одним заходом, или пусто.\n\n" +
       "Верни JSON строго такого вида:\n" +
       "{\"days\": [{\"l\": " + MEAL_JSON + ", \"d\": " + MEAL_JSON + "}], \"prep\": \"заготовки\", \"buy\": [" + BUY_JSON + "]}\n" +
-      "В days ровно столько элементов, сколько дней. Для обеда her и him — пустые строки." }
+      "В days ровно столько элементов, сколько дней. Для обеда her и him — пустые строки." + (b.meals === "d" ? " Обеды не нужны: \"l\": null." : b.meals === "l" ? " Ужины не нужны: \"d\": null." : "") }
   ];
 }
 function swapPrompt(b) {
@@ -243,4 +245,24 @@ function nowPrompt(b) {
       "Я голодная прямо сейчас (" + (str(b.meal, 20) || "обед") + "). Предложи 3 разных блюда ТОЛЬКО из того, что есть дома, быстрее 25 минут, белка от 15 г. Сначала то, что пора доесть. Не повторяй: " + lst(b.recent) + ".\n\n" +
       "Верни JSON: {\"options\": [{\"name\": \"название\", \"time\": минуты, \"kcal\": ккал, \"p\": белок в граммах, \"why\": \"из чего, коротко\"}]}" }
   ];
+}
+
+/* ---------- посоветоваться (свободный разговор) ---------- */
+function chatPrompt(b) {
+  const msgs = (Array.isArray(b.msgs) ? b.msgs : []).slice(-10).map((m) => ({ role: m.r === "a" ? "assistant" : "user", text: str(m.t, 1500) })).filter((m) => m.text);
+  const codes = (Array.isArray(b.codes) ? b.codes : []).slice(0, 250).map((c) => str(c[0], 30) + " — " + str(c[1], 50)).join("; ");
+  const sys =
+    "Ты дружелюбный шеф-повар и помощник на домашней кухне. Человек советуется, что и как приготовить. Пишешь по-русски, просто и коротко, как подруга-повар: без воды и без markdown-разметки (без звёздочек и решёток).\n\n" +
+    familyRules(b) + "\nЧто сейчас есть дома:\n" + stockLines(b) + "\n\n" +
+    "Как отвечать:\n" +
+    "- Отвечай на то, что спросили. Если просят «и что-нибудь ещё к этому» — предложи 2–3 конкретных варианта.\n" +
+    "- Если блюдо понятно и человек хочет его готовить (или просит рецепт) — дай рецепт в поле recipe, а в reply напиши 1–3 предложения: главный совет и чем дополнить.\n" +
+    "- Если в рецепте несколько блюд (например паста и салат) — объедини их в один рецепт с общими шагами по порядку, чтобы всё было готово одновременно.\n" +
+    "- Если вопрос простой (сколько варить, чем заменить) — ответь в reply, recipe = null.\n" +
+    "- Если для блюда чего-то нет дома — скажи, чем заменить из того, что есть, или что докупить.\n\n" +
+    "Коды справочника для поля d: " + codes + "\n\n" +
+    "Отвечай ТОЛЬКО одним JSON-объектом:\n" +
+    "{\"reply\": \"текст ответа\", \"recipe\": null или {\"name\": \"название\", \"time\": минуты, \"serv\": \"1 порция\", \"kcal\": ккал на мою порцию, \"p\": белок на мою порцию, \"note\": \"1 предложение\", " +
+    "\"ings\": [{\"n\": \"ингредиент\", \"q\": \"количество\", \"d\": \"код или null\", \"g\": граммы или null}], \"steps\": [{\"text\": \"шаг\", \"device\": \"например «Плита · 8 мин» или пусто\", \"tip\": \"совет или пусто\"}]}}";
+  return [{ role: "system", text: sys }].concat(msgs.length ? msgs : [{ role: "user", text: "Что мне приготовить?" }]);
 }

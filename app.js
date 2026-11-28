@@ -161,6 +161,25 @@ function tileHTML(p, o) {
     '<span style="width:52px;height:52px;display:flex;align-items:center;justify-content:center">' + pViz(p, 52) + "</span>" +
     '<span class="nm">' + esc(p.name) + "</span>" + ((p.packs || 1) > 1 && p.t !== "count" ? '<span class="pkb">×' + p.packs + "</span>" : "") + (o.noDot ? "" : '<span class="tdot st-' + st + '"></span>') + "</button>";
 }
+
+/* «тарелка» блюда: белая тарелка с 1–3 значками главных продуктов (вместо круговой диаграммы) */
+function dishEmos(ings) {
+  const out = [];
+  (ings || []).forEach((i) => {
+    if (out.length >= 3) return;
+    const d = DICT[i.d]; if (i.d && STAPLES[i.d]) return;
+    const e = foodEmo(i.n || (d && d.n) || "", d && d.cat);
+    if (e === "🧂" || e === "🫗" || e === "🍽️" || out.indexOf(e) >= 0) return;
+    out.push(e);
+  });
+  return out.length ? out : ["🍽️"];
+}
+function dishArt(ings, size, extra) {
+  const em = dishEmos(ings), f = Math.round(size * (em.length === 1 ? 0.46 : em.length === 2 ? 0.34 : 0.3));
+  const pos = em.length === 1 ? [[50, 50]] : em.length === 2 ? [[33, 52], [67, 48]] : [[50, 31], [30, 64], [70, 64]];
+  return '<span aria-hidden="true" style="flex:none;position:relative;display:block;width:' + size + "px;height:" + size + 'px;border-radius:50%;background:radial-gradient(circle at 50% 45%,#fff 0 55%,#FBF6EE 56% 64%,#fff 65%);box-shadow:0 0 0 ' + Math.max(3, Math.round(size / 22)) + 'px #F3E8D8,0 3px 10px rgba(80,55,25,.14)">' +
+    em.map((e, k) => '<span style="position:absolute;left:' + pos[k][0] + "%;top:" + pos[k][1] + "%;transform:translate(-50%,-50%);font-size:" + f + 'px;line-height:1">' + e + "</span>").join("") + (extra || "") + "</span>";
+}
 function plateBG(cols, size) {
   cols = cols.length ? cols : ["#F1E8DC"];
   const step = 360 / cols.length;
@@ -403,7 +422,7 @@ function vBuilder() {
   const gsum = C.parts.reduce((a, x) => a + Math.max(x.g, 12), 0); let acc = 0;
   const stops = C.parts.map((x) => { const a = acc / gsum * 360, b = (acc + Math.max(x.g, 12)) / gsum * 360; acc += Math.max(x.g, 12); return DICT[x.d].c + " " + a.toFixed(1) + "deg " + b.toFixed(1) + "deg"; });
   const top = C.parts.slice().sort((a, b) => b.k - a.k)[0];
-  h += '<section class="card big" aria-label="Тарелка"><div class="row" style="gap:14px"><div class="plate" style="width:132px;height:132px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 6px #F6EFE4,0 4px 14px rgba(80,55,25,.18);background:' + (stops.length ? "conic-gradient(" + stops.join(",") + ")" : "#F1E8DC") + '"><div style="width:84px;height:84px;border-radius:50%;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center"><span style="font-size:22px;font-weight:800;line-height:1">' + Math.round(C.tot.k / 5) * 5 + '</span><span class="small muted">ккал ≈</span></div></div>' +
+  h += '<section class="card big" aria-label="Тарелка"><div class="row" style="gap:14px">' + dishArt(ui.b.items.map((i) => ({ d: i.d })), 124, '<span style="position:absolute;left:50%;bottom:-8px;transform:translateX(-50%);white-space:nowrap;padding:3px 10px;border-radius:999px;background:#fff;border:1px solid var(--line);font-size:13px;font-weight:800">≈ ' + Math.round(C.tot.k / 5) * 5 + ' ккал</span>') + '' +
     '<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:8px"><div><span style="font-size:26px;font-weight:800;color:#3E7A52">' + Math.round(C.tot.p) + '</span> <span style="font-size:13px;font-weight:800;color:#3E7A52">г белка</span></div><div class="small muted">Жиры ' + Math.round(C.tot.f) + " г · Углеводы " + Math.round(C.tot.c) + ' г</div><p class="small muted" style="margin:0;font-weight:600">' + (top ? "Больше всего калорий даёт " + esc(DICT[top.d].n.toLowerCase()) + ": ≈ " + Math.round(top.k) + " ккал" + (ui.b.oil ? ", масло — " + ui.b.oil * 9 : "") + "." : "Добавь продукты в слоты ниже.") + "</p></div></div>" +
     '<div class="row" style="flex-wrap:wrap"><span class="small">Масло для жарки</span>' + [0, 5, 10].map((v) => '<button class="chip' + (ui.b.oil === v ? " on" : "") + '" style="min-height:36px" data-a="bOil" data-v="' + v + '">' + v + " г</button>").join("") + '</div><p class="small soft" style="margin:0;font-weight:600">Цифры ориентировочные: по справочным значениям на 100 г.</p></section>';
   // подсказки
@@ -456,7 +475,7 @@ function recListHTML() {
   const q = ui.r.q.trim().toLowerCase();
   const list = S.recs.filter((r) => RTEST[ui.r.filter](r) && (!q || (r.name + " " + r.ings.map((i) => i.n).join(" ")).toLowerCase().indexOf(q) >= 0));
   if (!list.length) return '<p class="p soft">Ничего не нашлось. Попробуй другой фильтр.</p>';
-  return list.map((r) => { const m = recMissing(r); return '<button class="rcard" data-a="openRec" data-id="' + r.id + '"><span class="plate" style="' + plateBG(recCols(r), 64) + '"></span><span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px">' + badgeHTML(r) + '<span style="font-size:15px;font-weight:800;line-height:1.25">' + esc(r.name) + '</span><span class="small muted">' + r.time + " мин · " + esc(r.kcal) + " ккал · белок " + r.p + ' г</span><span class="small" style="color:' + (m.length ? "#B5562A" : "#3E7A52") + '">' + (m.length ? "Не хватает: " + esc(m.map((i) => (DICT[i.d].short || DICT[i.d].n.split(" ")[0]).toLowerCase()).join(", ")) : "Всё есть дома") + "</span></span></button>"; }).join("");
+  return list.map((r) => { const m = recMissing(r); return '<button class="rcard" data-a="openRec" data-id="' + r.id + '">' + dishArt(r.ings, 60) + '<span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px">' + badgeHTML(r) + '<span style="font-size:15px;font-weight:800;line-height:1.25">' + esc(r.name) + '</span><span class="small muted">' + r.time + " мин · " + esc(r.kcal) + " ккал · белок " + r.p + ' г</span><span class="small" style="color:' + (m.length ? "#B5562A" : "#3E7A52") + '">' + (m.length ? "Не хватает: " + esc(m.map((i) => (DICT[i.d].short || DICT[i.d].n.split(" ")[0]).toLowerCase()).join(", ")) : "Всё есть дома") + "</span></span></button>"; }).join("");
 }
 function vRecipes() {
   const r = S.recs.find((x) => x.id === ui.r.open);
@@ -471,7 +490,7 @@ function vRecipes() {
 function vRecipe(r) {
   const m = recMissing(r);
   let h = '<button class="btn" style="align-self:flex-start;min-height:40px;font-size:14px;gap:6px;padding:0 12px 0 8px" data-a="recBack">' + ICON.back + "Рецепты</button>";
-  h += '<div class="row" style="gap:14px"><span class="plate" style="' + plateBG(recCols(r), 104) + ';box-shadow:0 0 0 6px #F6EFE4,0 3px 10px rgba(80,55,25,.15)"></span><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">' + badgeHTML(r) + "<h2>" + esc(r.name) + "</h2></div></div>";
+  h += '<div class="row" style="gap:14px">' + dishArt(r.ings, 96) + '<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">' + badgeHTML(r) + "<h2>" + esc(r.name) + "</h2></div></div>";
   h += '<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px">' + [[r.time + " мин", "время"], [String(r.kcal).replace("≈ ", "").replace(" на порцию", ""), "ккал ≈"], [r.p + " г", "белок"], [String(r.serv).split(" ")[0], "порции"]].map((s) => '<div style="background:#fff;border:1px solid var(--line);border-radius:14px;padding:8px 4px;text-align:center"><p style="margin:0;font-size:14px;font-weight:800">' + esc(s[0]) + '</p><p class="small muted" style="margin:2px 0 0">' + s[1] + "</p></div>").join("") + "</div>";
   if (r.note) h += '<p class="p" style="padding:10px 12px;border-radius:14px;background:#E6EFF5;border:1px solid #C9DCE8;color:#2F4250">' + esc(r.note) + "</p>";
   h += '<section class="card"><div class="between"><h3>Ингредиенты</h3><span class="small muted">' + esc(r.serv) + "</span></div>" + r.ings.map((i) => { const st = ingStatus(i); const dot = st === null ? "background:#D9CBB8" : st === "no" ? "border:1.5px solid #B5562A;background:#fff" : "background:#4E9A64"; return '<div class="row" style="min-height:36px;border-top:1px solid var(--line2);gap:10px"><span class="ldot" style="flex:none;box-sizing:border-box;' + dot + '"></span><span style="flex:1;font-size:14px;font-weight:700">' + esc(i.n) + '</span><span style="font-size:13px;font-weight:800;color:#4F4237">' + esc(i.q) + "</span></div>"; }).join("");
@@ -686,7 +705,7 @@ function shAiRec(sh) {
   const r = sh.res;
   if (r) {
     const cols = r.ings.filter((i) => i.d).map((i) => DICT[i.d].c).slice(0, 6);
-    h += '<div class="row" style="gap:12px;margin-top:6px"><span class="plate" style="' + plateBG(cols, 72) + '"></span><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px"><h2 style="font-size:19px">' + esc(r.name) + '</h2><span class="small muted">' + r.time + " мин · " + esc(r.serv) + (r.kcal ? " · ≈ " + r.kcal + " ккал" : "") + (r.p ? " · белок " + r.p + " г" : "") + "</span></div></div>";
+    h += '<div class="row" style="gap:12px;margin-top:6px">' + dishArt(r.ings, 68) + '<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px"><h2 style="font-size:19px">' + esc(r.name) + '</h2><span class="small muted">' + r.time + " мин · " + esc(r.serv) + (r.kcal ? " · ≈ " + r.kcal + " ккал" : "") + (r.p ? " · белок " + r.p + " г" : "") + "</span></div></div>";
     if (r.note) h += '<p class="p" style="padding:10px 12px;border-radius:14px;background:#EEEAF6;border:1px solid #D8D0EC">' + esc(r.note) + "</p>";
     h += '<section class="card"><h3>Ингредиенты</h3>' + r.ings.map((i) => { const st = ingStatus(i); const dot = st === null ? "background:#D9CBB8" : st === "no" ? "border:1.5px solid #B5562A;background:#fff" : "background:#4E9A64"; return '<div class="row" style="min-height:34px;border-top:1px solid var(--line2);gap:10px"><span class="ldot" style="flex:none;box-sizing:border-box;' + dot + '"></span><span style="flex:1;font-size:14px;font-weight:700">' + esc(i.n) + '</span><span style="font-size:13px;font-weight:800;color:#4F4237">' + esc(i.q) + "</span></div>"; }).join("") + "</section>";
     h += '<section style="display:flex;flex-direction:column;gap:8px"><h3>Приготовление</h3>' + stepsHTML(r.steps.map((s) => ({ text: s[0], device: s[1], tip: s[2] }))) + "</section>";

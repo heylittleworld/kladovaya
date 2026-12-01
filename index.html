@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Кладовая">
-<meta name="theme-color" content="#FAF3E8">
+<meta name="theme-color" content="#F6EFE5">
 <title>Кладовая</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -254,6 +254,17 @@ body{background-color:#F6EFE5;background-image:radial-gradient(#E8D9C4 1.2px,tra
 .toast{border-radius:999px;background:rgba(47,74,34,.88);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);text-align:center}
 .cart3 .btn{background:linear-gradient(180deg,rgba(78,148,100,.95),rgba(57,116,77,.95))!important;color:#fff!important;border:1px solid rgba(255,255,255,.35)!important;box-shadow:0 1px 1px rgba(255,255,255,.4) inset,0 6px 16px rgba(63,125,84,.3)!important}
 .search3 svg{z-index:1;pointer-events:none}
+
+/* правки 3.2 */
+html{background:#F6EFE5}
+html,body{overflow:hidden;overscroll-behavior:none}
+#app{overflow:hidden;touch-action:pan-y}
+.scroll{overflow-x:hidden;touch-action:pan-y;overscroll-behavior-x:none;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+.sheet{overflow-x:hidden;touch-action:pan-y}
+.nav3{bottom:max(6px,calc(env(safe-area-inset-bottom) - 14px))}
+.fab3{bottom:calc(78px + env(safe-area-inset-bottom))}
+.cart3{background:transparent!important;border:none!important;box-shadow:none!important;-webkit-backdrop-filter:none;backdrop-filter:none;padding:0!important}
+.cart3 button{width:100%;min-height:50px;border-radius:999px;border:none;background:#2F6B45;color:#fff;font-size:15px;font-weight:800;box-shadow:0 8px 20px rgba(47,107,69,.35)}
 </style>
 </head>
 <body>

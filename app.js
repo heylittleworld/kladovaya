@@ -63,7 +63,7 @@ const ui = {
   r: { filter: "all", q: "", open: null },
   dy: { date: today(), open: null },
   sh: { hideOpt: false, draft: "" },
-  pm: { n: 3, meals: (function () { try { return localStorage.getItem("kl-meals") || "ld"; } catch (e) { return "ld"; } })(), busy: false, err: "", wish: "", open: false },
+  pm: { n: 3, rhythm: (function () { try { return localStorage.getItem("kl-rhythm") || "2"; } catch (e) { return "2"; } })(), meals: (function () { try { return localStorage.getItem("kl-meals") || "ld"; } catch (e) { return "ld"; } })(), busy: false, err: "", wish: "", open: false },
   chat: { msgs: [], busy: false, err: "", draft: "" }
 };
 function freshState() { return { v: 1, zones: clone(DEFAULT_ZONES), prods: [], recs: clone(SEED_RECIPES), diary: [], shop: [], udict: [] }; }
@@ -995,7 +995,7 @@ const A = {
     const gone = [];
     Object.keys(sh.upd).forEach((pid) => { const p = prodById(pid), u = sh.upd[pid]; if (!p) return; if (!u.gone && p.t !== "count" && (p.packs || 1) > 1 && u.l != null && u.l <= 0.02) { p.packs -= 1; p.l = 1; return; }
       if (u.gone || (p.t === "count" && u.have <= 0) || (p.t !== "count" && p.t !== "can" && u.l != null && u.l <= 0.02)) { S.prods.splice(S.prods.indexOf(p), 1); gone.push(p); } else { if (u.have != null) p.have = u.have; if (u.l != null) p.l = u.l; } });
-    if (sh.plan) { const pm = planMeal(sh.plan[0], sh.plan[1]); if (pm) pm.done = true; }
+    if (sh.plan) { const pm = planMeal(sh.plan[0], sh.plan[1]); if (pm) { pm.done = true; const n = (pm.portions || 1) - 1; if (n > 0) { const np = makeProd({ name: pm.name, t: "count", have: n, max: n, zone: "f1", exp: addDays(today(), 3), cat: "ready" }); np.cat = "ready"; S.prods.push(np); } } }
     if (sh.recId && sh.rate) { const r = S.recs.find((x) => x.id === sh.recId); if (r) r.rating = sh.rate; }
     gone.forEach((p) => shopAdd({ name: p.name, d: p.d, why: [["low", "закончилось"]] }));
     ui.sheet = null; commit(); toast("Готово, приятного аппетита!" + (gone.length ? " Закончилось — добавила в покупки: " + gone.map((p) => p.name.toLowerCase()).join(", ") : ""));
@@ -1210,7 +1210,8 @@ const shortName = (s, n) => (s.length > (n || 30) ? s.slice(0, (n || 30) - 2) + 
 function cleanMeal(m, slot) {
   m = m || {};
   const her = slot[0] === "d" ? String(m.her || "").slice(0, 60) : "", him = slot[0] === "d" ? String(m.him || "").slice(0, 60) : "";
-  return { name: cap(String(m.name || "Блюдо").slice(0, 100)), her: her, him: him, time: Math.round(num(m.time, 30)) || 30, kcal: Math.round(num(m.kcal, 0)), p: Math.round(num(m.p, 0)), uses: (Array.isArray(m.uses) ? m.uses : []).slice(0, 10).map((u) => String(u).slice(0, 40)), done: false, rec: null };
+  const kind = m.kind === "left" || m.kind === "simple" ? m.kind : "cook";
+  return { kind: kind, name: cap(String(m.name || "Блюдо").slice(0, 100)), her: her, him: him, time: Math.round(num(m.time, kind === "cook" ? 30 : 5)) || 5, kcal: Math.round(num(m.kcal, 0)), p: Math.round(num(m.p, 0)), uses: (Array.isArray(m.uses) ? m.uses : []).slice(0, 10).map((u) => String(u).slice(0, 40)), portions: kind === "cook" ? Math.min(3, Math.max(1, Math.round(num(m.portions, 1)) || 1)) : 1, eaters: m.eaters === "me" || m.eaters === "two" ? m.eaters : slot[0] === "d" ? "two" : "me", items: String(m.items || "").slice(0, 160), from: m.from || null, done: false, rec: null };
 }
 function mealSub(m) { return (m.her || m.him ? "тебе: " + (m.her || "—") + " · Мише: " + (m.him || "—") + " · " : "") + m.time + " мин" + (m.kcal ? " · ≈ " + m.kcal + " ккал" : "") + (m.p ? " · белок " + m.p + " г" : ""); }
 
@@ -1246,17 +1247,26 @@ function aiPlan() {
   const n = ui.pm.n, start = today();
   const dates = []; for (let i = 0; i < n; i++) dates.push(addDays(start, i));
   ui.pm.busy = "plan"; ui.pm.err = ""; render();
-  aiCall(Object.assign(aiFamily(), { task: "plan", meals: ui.pm.meals, days: dates.map((d) => WDF[wdIdx(d)] + ", " + fmtD(d)), wish: (ui.pm.wish || "").slice(0, 300) })).then((r) => {
+  aiCall(Object.assign(aiFamily(), { task: "plan", rhythm: ui.pm.rhythm, meals: ui.pm.meals, days: dates.map((d) => WDF[wdIdx(d)] + ", " + fmtD(d)), wish: (ui.pm.wish || "").slice(0, 300) })).then((r) => {
     const raw = Array.isArray(r.days) ? r.days : [];
     if (!raw.length) throw new Error("ИИ не прислал меню — попробуй ещё раз");
     const old = getPlan();
     if (old) planBuyDrop(allKeys(old));
-    const plan = { made: today(), n: n, prep: String(r.prep || "").slice(0, 400), meals: ui.pm.meals, days: dates.map((d, i) => { const o = { date: d, b: null, l: null, d: null }; ["b", "l", "d"].forEach((k) => { if (ui.pm.meals.indexOf(k) >= 0 && raw[i] && raw[i][k] && raw[i][k].name) o[k] = cleanMeal(raw[i][k], k); }); return o; }) };
+    const plan = { made: today(), n: n, prep: String(r.prep || "").slice(0, 400), meals: ui.pm.meals, days: dates.map((d, i) => { const o = { date: d, b: null, l: null, d: null }; ["b", "l", "d"].forEach((k) => { if (ui.pm.meals.indexOf(k) >= 0 && raw[i] && raw[i][k] && (raw[i][k].name || raw[i][k].kind === "left")) o[k] = cleanMeal(raw[i][k], k); }); return o; }) };
+    plan.rhythm = ui.pm.rhythm;
+    plan.days.forEach((day) => ["b", "l", "d"].forEach((k) => {
+      const m = day[k]; if (!m || m.kind !== "left") return;
+      const c = String(m.from || "").match(/^(\d+)\s*([bld])/i), src = c && plan.days[Number(c[1]) - 1] ? plan.days[Number(c[1]) - 1][c[2].toLowerCase()] : null;
+      if (!src || src.kind !== "cook") { day[k] = null; return; }
+      m.from = plan.days[Number(c[1]) - 1].date + ":" + c[2].toLowerCase(); m.name = src.name; m.eaters = src.eaters;
+    }));
+    plan.fixLefts = true;
     setPlan(plan);
     (Array.isArray(r.buy) ? r.buy : []).slice(0, 40).forEach((b) => {
       const keys = (Array.isArray(b.for) ? b.for : []).map((c) => { const m = String(c).match(/^(\d+)\s*([bld])/i); return m && dates[Number(m[1]) - 1] ? dates[Number(m[1]) - 1] + ":" + m[2].toLowerCase() : null; }).filter(Boolean);
       planBuyAdd(b, keys.length ? keys : [dates[0] + ":d"]);
     });
+    if (plan.fixLefts) { delete plan.fixLefts; plan.days.forEach((day) => slotsOf(day).forEach((k) => { const m = day[k]; if (m.kind === "cook" && (m.portions || 1) > 1 && !leftsOf(day.date + ":" + k).length) syncLeftovers(day.date, k, true); })); }
     ui.pm.busy = false; ui.pm.open = false; ui.pm.day = dates[0]; commit();
     toast("Меню готово. В покупках: " + S.shop.filter((x) => !x.done).length + " " + plural(S.shop.filter((x) => !x.done).length, "позиция", "позиции", "позиций"));
   }).catch((e) => { ui.pm.busy = false; ui.pm.err = e.message; render(); });
@@ -1269,7 +1279,7 @@ function aiSwap(date, slot) {
   const others = []; p.days.forEach((d) => slotsOf(d).forEach((s) => { if (d.date + ":" + s !== key) others.push(d[s].name); }));
   aiCall(Object.assign(aiFamily(), { task: "swap", slot: slot[0], day: WDF[wdIdx(date)] + ", " + fmtD(date), old: m ? m.name : "ничего (пустое место — предложи блюдо)", others: others, shop: S.shop.filter((x) => !x.done).map((x) => x.name) })).then((r) => {
     planBuyDrop([key]);
-    planDay(date)[slot] = cleanMeal(r.meal, slot);
+    planDay(date)[slot] = cleanMeal(Object.assign({}, r.meal, { kind: "cook" }), slot);
     (Array.isArray(r.buy) ? r.buy : []).slice(0, 5).forEach((b) => planBuyAdd(b, [key]));
     ui.pm.busy = false; commit(); toast("Заменила: " + planDay(date)[slot].name);
   }).catch((e) => { ui.pm.busy = false; ui.pm.err = e.message; render(); });
@@ -1390,6 +1400,7 @@ function shToMenu(sh) {
   let h = '<div class="between"><h2>Добавить в меню</h2><button class="ibtn" data-a="close" aria-label="Закрыть">' + ICON.x + "</button></div>";
   h += '<p class="p" style="margin:0;font-weight:800">' + esc(sh.rec.name) + "</p>";
   h += '<div class="lbl">День</div><div class="chips">' + nextDays(7).map((d) => '<button class="chip' + (sh.date === d ? " on" : "") + '" data-a="tmDay" data-v="' + d + '">' + esc(dayLabel(d)) + "</button>").join("") + "</div>";
+  h += '<div class="lbl">Готовлю на</div><div class="lv">' + [1, 2, 3].map((n) => '<button class="' + ((sh.portions || 1) === n ? "on" : "") + '" data-a="tmPort" data-v="' + n + '">' + n + " " + plural(n, "раз", "раза", "раз") + "</button>").join("") + "</div>" + ((sh.portions || 1) > 1 ? '<p class="small muted" style="margin:0">Остатки сама поставлю на следующие обеды и ужины.</p>' : "");
   h += '<div class="lbl">Это будет</div><div class="lv">' + SLOT_LIST.map((x) => '<button class="' + (sh.slot === x[0] ? "on" : "") + '" data-a="tmSlot" data-v="' + x[0] + '">' + x[1] + "</button>").join("") + "</div>";
   const day = planDay(sh.date), have = day ? slotsOf(day).filter((k) => k[0] === sh.slot) : [];
   if (have.length) h += '<p class="small muted" style="margin:0">Уже есть: ' + have.map((k) => "«" + esc(day[k].name) + "»").join(", ") + ". Можно добавить ещё одно блюдо или заменить.</p>";
@@ -1447,6 +1458,7 @@ function pmSettingsHTML(p) {
   let h = '<section class="card big" style="gap:12px">';
   h += '<div class="between"><span style="font-size:15px;font-weight:800">' + (p ? "Пересоставить меню" : "Составить меню на ближайшие дни") + "</span>" + (p ? '<button class="ibtn" data-a="pmOpen" aria-label="Свернуть">' + ICON.x + "</button>" : "") + "</div>";
   h += '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">' + [3, 5, 7].map((n) => '<button class="chip' + (ui.pm.n === n ? " on" : "") + '" style="min-height:46px;justify-content:center;font-size:15px" data-a="pmN" data-v="' + n + '">' + n + " " + plural(n, "день", "дня", "дней") + "</button>").join("") + "</div>";
+  h += '<div class="lbl" style="margin-bottom:-4px">Как часто готовлю</div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">' + [["1", "Каждый день"], ["2", "Раз в 2 дня"], ["3", "Пореже"]].map((x) => '<button class="chip' + (ui.pm.rhythm === x[0] ? " on" : "") + '" aria-pressed="' + (ui.pm.rhythm === x[0]) + '" style="min-height:44px;justify-content:center;font-size:13px" data-a="pmRhythm" data-v="' + x[0] + '">' + x[1] + "</button>").join("") + "</div>";
   h += '<div class="lbl" style="margin-bottom:-4px">Что готовим</div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">' + SLOT_LIST.map((m) => { const on = ui.pm.meals.indexOf(m[0]) >= 0; return '<button class="chip' + (on ? " on" : "") + '" aria-pressed="' + on + '" style="min-height:44px;justify-content:center;font-size:13px" data-a="pmMeals" data-v="' + m[0] + '">' + (on ? "✓ " : "") + m[1] + "</button>"; }).join("") + "</div>";
   if (p) h += '<p class="small muted" style="margin:0">Меню всегда одно: новое заменит текущее, а покупки для старого я уберу и соберу заново.</p>';
   h += '<label class="lbl">Пожелание — необязательно<input class="in" id="pmWish" data-in="pmWish" value="' + esc(ui.pm.wish || "") + '" placeholder="Например: больше рыбы, в субботу гости"></label>';
@@ -1664,21 +1676,22 @@ Object.assign(A, {
   },
   mDel(d) {
     const day = planDay(d.v); if (!day || !day[d.s]) return;
-    const key = d.v + ":" + d.s; ui.undo = { date: d.v, slot: d.s, meal: day[d.s], shop: JSON.parse(JSON.stringify(S.shop)) };
-    planBuyDrop([key]); day[d.s] = null; commit();
+    const key = d.v + ":" + d.s; ui.undo = { date: d.v, slot: d.s, meal: day[d.s], shop: JSON.parse(JSON.stringify(S.shop)), lefts: leftsOf(key).map((x) => [x[0], x[1], planDay(x[0])[x[1]]]) };
+    planBuyDrop([key]); leftsOf(key).forEach((x) => { planDay(x[0])[x[1]] = null; }); day[d.s] = null; commit();
   },
-  mUndo() { const u = ui.undo; if (!u) return; const day = planDay(u.date); if (day) { day[u.slot] = u.meal; S.shop = u.shop; } ui.undo = null; commit(); },
+  mUndo() { const u = ui.undo; if (!u) return; const day = planDay(u.date); if (day) { day[u.slot] = u.meal; S.shop = u.shop; (u.lefts || []).forEach((x) => { const dd = planDay(x[0]); if (dd && !dd[x[1]]) dd[x[1]] = x[2]; }); } ui.undo = null; commit(); },
   meDel() { const sh = ui.sheet, day = planDay(sh.date); if (!day) return; planBuyDrop([sh.date + ":" + sh.slot]); day[sh.slot] = null; ui.sheet = null; commit(); toast("Убрала из меню"); },
   chatMenu(d) { const m = ui.chat.msgs[Number(d.i)]; if (!m || !m.rec) return; openToMenu(m.rec, Number(d.i)); },
   recToMenu() { const r = S.recs.find((x) => x.id === ui.r.open); if (r) openToMenu(bookToRes(r)); },
   bToMenu() { if (!ui.b.items.length) return; openToMenu(builderToRes()); },
+  tmPort(d) { ui.sheet.portions = Number(d.v); render(); },
   tmDay(d) { ui.sheet.date = d.v; render(); },
   tmSlot(d) { ui.sheet.slot = d.v; render(); },
   tmGo(d) {
     const sh = ui.sheet, r = sh.rec;
     const day0 = ensurePlanDay(sh.date), slot = d && d.v ? d.v : freeSlot(day0, sh.slot);
-    const meal = cleanMeal({ name: r.name, time: r.time, kcal: r.kcal, p: r.p }, slot); meal.rec = r;
-    const need = putInMenu(sh.date, slot, meal); ui.pm.day = sh.date;
+    const meal = cleanMeal({ name: r.name, time: r.time, kcal: r.kcal, p: r.p, portions: sh.portions || 1 }, slot); meal.rec = (sh.portions || 1) > 1 ? null : r;
+    const need = putInMenu(sh.date, slot, meal); ui.pm.day = sh.date; syncLeftovers(sh.date, slot);
     const m = sh.i != null ? ui.chat.msgs[sh.i] : null; if (m) m.inMenu = dayLabel(sh.date) + ", " + slotName(slot);
     ui.sheet = null; commit(); toast("Добавила в меню" + (need.length ? ". В покупки: " + need.join(", ") : ". Всё нужное есть дома"));
   },
@@ -1686,6 +1699,7 @@ Object.assign(A, {
   homeSort(d) { ui.homeSort = d.v; render(); },
   homeCat(d) { ui.homeCat = ui.homeCat === d.v ? "" : d.v; render(); },
   dMore(d) { ui.sheet = { type: "dishMore", date: d.v, slot: d.s }; render(); },
+  dSwap() { const sh = ui.sheet; ui.sheet = null; aiSwap(sh.date, sh.slot); },
   dDel() { const sh = ui.sheet; ui.sheet = null; A.mDel({ v: sh.date, s: sh.slot }); },
   dAsk(d) { ui.sheet = { type: "dishAsk", date: d.v, slot: d.s, draft: "" }; render(); dishAskScroll(); },
   dAskQuick(d) { dishAskSend(d.v); },
@@ -1697,6 +1711,19 @@ Object.assign(A, {
     m.rec = x.rec; m.name = x.rec.name || m.name; if (x.rec.kcal) m.kcal = x.rec.kcal; if (x.rec.p) m.p = x.rec.p; if (x.rec.time) m.time = x.rec.time; x.applied = true;
     commit(); toast("Поменяла блюдо: " + m.name);
   },
+  pmRhythm(d) { ui.pm.rhythm = d.v; try { localStorage.setItem("kl-rhythm", d.v); } catch (e) {} render(); },
+  mPort(d) {
+    const m = planMeal(d.v, d.s); if (!m) return; const n = Number(d.n); if ((m.portions || 1) === n) return;
+    m.portions = n; m.rec = null; delete recQ[d.v + ":" + d.s]; syncLeftovers(d.v, d.s); commit();
+    toast(n > 1 ? "Остатки разложила на следующие " + (n - 1) + " " + plural(n - 1, "приём", "приёма", "приёмов") + " пищи. Пересчитываю рецепт" : "Готовлю на один раз. Пересчитываю рецепт");
+  },
+  mEat(d) { const m = planMeal(d.v, d.s); if (!m || m.eaters === d.n) return; m.eaters = d.n; m.rec = null; delete recQ[d.v + ":" + d.s]; leftsOf(d.v + ":" + d.s).forEach((x) => { planDay(x[0])[x[1]].eaters = d.n; }); commit(); toast(d.n === "me" ? "Только ты — пересчитываю рецепт" : "Вдвоём — пересчитываю рецепт"); },
+  mEat2(d) { const m = planMeal(d.v, d.s); if (!m) return; m.eaters = m.eaters === "me" ? "two" : "me"; commit(); },
+  mAte(d) {
+    const m = planMeal(d.v, d.s); if (!m) return; m.done = true;
+    if (m.kind === "left") { const pr = S.prods.find((x) => !isEmptyP(x) && catOf(x) === "ready" && nameMatch(x.name, m.name)); if (pr) { pr.have = Math.max(0, (pr.have || 1) - 1); if (!pr.have) S.prods = S.prods.filter((x) => x !== pr); } }
+    commit();
+  },
   pmDay(d) { ui.undo = null; ui.pm.day = d.v; render(); const sc = $("#scroller"); if (sc) sc.scrollTop = 0; },
   mCook(d) { const m = planMeal(d.v, d.s); if (!m || !m.rec) return; ui.sheet = { type: "mealRec", date: d.v, slot: d.s, meal: m, res: m.rec, busy: false, err: "", saved: false }; A.mrCooked(); },
   mMiss(d) { const m = planMeal(d.v, d.s); if (!m || !m.rec) return; const key = d.v + ":" + d.s, need = m.rec.ings.filter((i) => !ingHome(i) && !inShop(i.n)); need.forEach((i) => { const dd = DICT[i.d]; planBuyAdd({ n: i.n, q: i.q, cat: (dd && dd.cat) || "other" }, [key]); }); commit(); toast("Добавила в покупки: " + need.map((i) => i.n.toLowerCase()).join(", ")); },
@@ -1706,6 +1733,7 @@ Object.assign(A, {
     const sh = ui.sheet, a = planDay(sh.date), b = planDay(d.v); if (!a || !b || !a[sh.slot]) return;
     const to = freeSlot(b, sh.slot[0]), ka = sh.date + ":" + sh.slot, kb = d.v + ":" + to;
     b[to] = a[sh.slot]; a[sh.slot] = null;
+    leftsOf(ka).forEach((x) => { planDay(x[0])[x[1]].from = kb; }); if (b[to].kind === "cook" && (b[to].portions || 1) > 1) syncLeftovers(d.v, to);
     S.shop.forEach((x) => { if (x.pl) x.pl = x.pl.map((k) => (k === ka ? kb : k)); });
     ui.sheet = null; ui.pm.day = d.v; commit(); toast("Перенесла на " + dayLabel(d.v));
   },
@@ -1772,8 +1800,8 @@ function loadMealRec(date, slot) {
   const key = date + ":" + slot, m = planMeal(date, slot);
   if (!m || m.rec || recQ[key] === "loading" || !aiOn()) return;
   recQ[key] = "loading";
-  const wish = "Приготовь именно это блюдо: «" + m.name + "»" + (m.uses && m.uses.length ? ", из дома взять: " + m.uses.join(", ") : "") + ".";
-  aiCall(Object.assign(aiFamily(), { task: "recipe", mode: "ideas", wish: wish, her: m.her || "", him: m.him || "", avoid: [], codes: DICT_LIST.filter((d) => d.slot && !d.virtual).map((d) => [d.id, d.n]) })).then((r) => {
+  const wish = "Приготовь именно это блюдо: «" + m.name + "»" + (m.uses && m.uses.length ? ", из дома взять: " + m.uses.join(", ") : "") + "." + sizeText(m);
+  aiCall(Object.assign(aiFamily(), { task: "recipe", mode: "ideas", wish: wish, her: m.eaters === "me" ? "" : m.her || "", him: m.eaters === "me" ? "" : m.him || "", avoid: [], codes: DICT_LIST.filter((d) => d.slot && !d.virtual).map((d) => [d.id, d.n]) })).then((r) => {
     const mm = planMeal(date, slot); delete recQ[key];
     if (mm && mm.name === m.name) { mm.rec = aiClean(r); if (!mm.rec.kcal && mm.kcal) mm.rec.kcal = mm.kcal; if (!mm.rec.p && mm.p) mm.rec.p = mm.p; commit(true); }
     if (ui.view === "cook") render();
@@ -1789,12 +1817,15 @@ function ingHome(i) {
 function inShop(name) { return S.shop.some((x) => !x.done && nameMatch(x.name, name)); }
 
 function mealCard3(date, slot, m) {
+  if (m.kind === "left") return leftCard(date, slot, m);
+  if (m.kind === "simple") return simpleCard(date, slot, m);
   const key = date + ":" + slot, q = recQ[key], r = m.rec;
   if (!r && !q) setTimeout(() => loadMealRec(date, slot), 0);
   const lunch = slot[0] === "l";
   let h = '<article class="meal3' + (m.done ? " done" : "") + '"><div class="mhead">' + dishArt(r ? r.ings : (m.uses || []).map((n) => ({ n: n })), 64);
   h += '<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px"><div style="display:flex;align-items:center;gap:6px"><span class="mtag" style="background:' + (slot[0] === "b" ? "#FBE7C6" : lunch ? "#DDEDD3" : "#E5DFF3") + '">' + (slot[0] === "b" ? "Завтрак" : lunch ? "Обед · тебе" : "Ужин" + (m.her || m.him ? " на двоих" : "")) + '</span><span style="flex:1"></span><button class="mini3" data-a="dMore" data-v="' + date + '" data-s="' + slot + '" aria-label="Ещё: перенести или убрать">' + ICON.more + '</button></div><h2 class="mname">' + esc(m.name) + '</h2><span class="mmeta">' + m.time + " мин" + (m.kcal ? " · " + m.kcal + " ккал" : "") + (m.p ? " · белок " + m.p + " г" : "") + "</span></div></div>";
-  if (m.her || m.him) h += '<div class="kv" style="margin:0 14px 10px"><div><p class="k">Тебе</p><p class="v">' + esc(m.her || "—") + '</p></div><div><p class="k">Мише</p><p class="v">' + esc(m.him || "—") + "</p></div></div>";
+  h += '<div class="size3"><span>Готовлю на</span>' + [1, 2, 3].map((n) => '<button class="' + ((m.portions || 1) === n ? "on" : "") + '" aria-pressed="' + ((m.portions || 1) === n) + '" data-a="mPort" data-v="' + date + '" data-s="' + slot + '" data-n="' + n + '">' + n + " " + plural(n, "раз", "раза", "раз") + '</button>').join("") + '<span style="flex:1"></span><button class="' + (m.eaters !== "me" ? "on" : "") + '" data-a="mEat" data-v="' + date + '" data-s="' + slot + '" data-n="two">вдвоём</button><button class="' + (m.eaters === "me" ? "on" : "") + '" data-a="mEat" data-v="' + date + '" data-s="' + slot + '" data-n="me">только я</button></div>';
+  if ((m.her || m.him) && m.eaters !== "me") h += '<div class="kv" style="margin:0 14px 10px"><div><p class="k">Тебе</p><p class="v">' + esc(m.her || "—") + '</p></div><div><p class="k">Мише</p><p class="v">' + esc(m.him || "—") + "</p></div></div>";
   if (r) {
     const need = r.ings.filter((i) => !ingHome(i) && !inShop(i.n));
     h += '<div class="msec"><h3 class="mh">Продукты</h3><div class="chips" style="gap:5px">' + r.ings.map((i) => { const ok = ingHome(i), sh = !ok && inShop(i.n); const ms = !ok && S.shop.some((x) => x.miss && nameMatch(x.name, i.n)); return '<span class="ing3 ' + (ok ? "ok" : ms ? "no" : sh ? "shop" : "no") + '">' + (ok ? "✓ " : ms ? "✗ " : sh ? "🛒 " : "+ ") + esc(i.n) + (ms ? " — не нашлось" : "") + (i.q ? ' <span class="q">' + esc(i.q) + "</span>" : "") + "</span>"; }).join("") + "</div>";
@@ -2025,6 +2056,7 @@ function shDishMore(sh) {
   h += '<p class="small muted" style="margin:0">' + esc(dayLabel(sh.date)) + " · " + slotName(sh.slot) + "</p>";
   const p = getPlan(), others = p ? p.days.filter((d) => d.date !== sh.date && d.date >= today()) : [];
   if (others.length) h += '<div class="lbl">Перенести на другой день</div><div class="chips">' + others.map((d) => '<button class="chip" data-a="meMove" data-v="' + d.date + '">' + esc(dayLabel(d.date)) + "</button>").join("") + "</div>";
+  if (m.kind !== "cook") h += '<button class="opt3row" data-a="dSwap"><span class="oic" style="background:#EEEAF6;color:#5A4A8C">' + ICON.spark + '</span><b style="flex:1;font-size:15px">Приготовить что-то вместо</b></button>';
   h += '<button class="opt3row" data-a="dDel"><span class="oic">' + ICON.x + '</span><b style="flex:1;font-size:15px;color:#A63B26">Убрать из меню</b></button>';
   return h;
 }
@@ -2106,6 +2138,45 @@ function shChatHist() {
   if (!L.length) return h + '<p class="p muted">Пока пусто. Разговоры с Поваром сохраняются сами — здесь будут последние ' + CHAT_KEEP + ".</p>";
   h += '<p class="small muted" style="margin:0">Храню последние ' + CHAT_KEEP + " — старые удаляются сами.</p>";
   return h + '<div class="gbox">' + L.map(chatRow).join("") + "</div>";
+}
+
+
+/* ---------- готовлю на несколько раз: остатки и простые приёмы пищи ---------- */
+function sizeText(m) {
+  const n = m.portions || 1, two = m.eaters !== "me";
+  return n > 1 || !two ? " Готовлю сразу на " + n + " " + plural(n, "приём пищи", "приёма пищи", "приёмов пищи") + (two ? " на двоих (мне и мужу)" : " только для меня") + " — количества в ингредиентах на весь объём, в шагах скажи, как хранить и разогревать остатки." : "";
+}
+function leftsOf(key) { const p = getPlan(), out = []; if (p) p.days.forEach((d) => slotsOf(d).forEach((k) => { if (d[k].kind === "left" && d[k].from === key) out.push([d.date, k]); })); return out; }
+/* разложить остатки блюда на ближайшие свободные обеды и ужины */
+function syncLeftovers(date, slot, noExtend) {
+  const key = date + ":" + slot, src = planMeal(date, slot); if (!src) return;
+  leftsOf(key).forEach((x) => { planDay(x[0])[x[1]] = null; });
+  if (src.kind !== "cook" || (src.portions || 1) < 2) return;
+  let need = src.portions - 1, d = date, guard = 0;
+  const order = ["b", "l", "d"], from = order.indexOf(slot[0]);
+  while (need > 0 && guard++ < 10) {
+    if (noExtend && !planDay(d)) break;
+    const day = ensurePlanDay(d);
+    ["l", "d"].forEach((b) => {
+      if (need <= 0) return; if (d === date && order.indexOf(b) <= from) return;
+      if (slotsOf(day).some((k) => k[0] === b)) return;
+      day[b] = { kind: "left", name: src.name, from: key, eaters: src.eaters, time: 5, kcal: 0, p: 0, uses: [], portions: 1, her: "", him: "", items: "", done: false, rec: null }; need--;
+    });
+    d = addDays(d, 1);
+  }
+}
+function leftCard(date, slot, m) {
+  const src = m.from ? planMeal(m.from.split(":")[0], m.from.split(":")[1]) : null;
+  let h = '<article class="meal3 small3' + (m.done ? " done" : "") + '"><div class="mhead">' + dishArt(src && src.rec ? src.rec.ings : [], 44);
+  h += '<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><div style="display:flex;align-items:center;gap:6px"><span class="mtag" style="background:#E3EEF6">' + slotName(slot) + " · доедаешь</span><span style=\"flex:1\"></span><button class=\"mini3\" data-a=\"dMore\" data-v=\"" + date + '" data-s="' + slot + '" aria-label="Ещё">' + ICON.more + '</button></div><h2 class="mname" style="font-size:16px">' + esc(m.name) + '</h2><span class="mmeta">' + (m.from ? "приготовлено в " + esc(dayLabel(m.from.split(":")[0])) + " · " : "") + "разогреть 3–5 мин" + (m.eaters === "me" ? " · только ты" : " · вдвоём") + "</span></div></div>";
+  h += '<div class="mfoot"><button class="btn ' + (m.done ? "green" : "") + '" data-a="mAte" data-v="' + date + '" data-s="' + slot + '"' + (m.done ? " disabled" : "") + ">" + (m.done ? "Съели ✓" : "Съела") + '</button><button class="btn" data-a="mEat2" data-v="' + date + '" data-s="' + slot + '">' + (m.eaters === "me" ? "Миша тоже ест" : "Ем только я") + '</button></div></article>';
+  return h;
+}
+function simpleCard(date, slot, m) {
+  let h = '<article class="meal3 small3' + (m.done ? " done" : "") + '"><div class="mhead"><span class="oic" style="width:44px;height:44px;border-radius:50%;background:#F3ECE2;color:#9A6412;font-size:20px">' + foodEmo(m.items || m.name, "") + "</span>";
+  h += '<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><div style="display:flex;align-items:center;gap:6px"><span class="mtag" style="background:#F3ECE2">' + slotName(slot) + ' · простое</span><span style="flex:1"></span><button class="mini3" data-a="dMore" data-v="' + date + '" data-s="' + slot + '" aria-label="Ещё">' + ICON.more + '</button></div><h2 class="mname" style="font-size:16px">' + esc(m.name) + '</h2><span class="mmeta">' + esc(m.items || "собрать из того, что есть") + " · " + m.time + " мин</span></div></div>";
+  h += '<div class="mfoot"><button class="btn ' + (m.done ? "green" : "") + '" data-a="mAte" data-v="' + date + '" data-s="' + slot + '"' + (m.done ? " disabled" : "") + ">" + (m.done ? "Съела ✓" : "Съела") + "</button></div></article>";
+  return h;
 }
 
 /* ---------- запуск ---------- */

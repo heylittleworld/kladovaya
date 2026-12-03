@@ -60,7 +60,7 @@ const ui = {
   r: { filter: "all", q: "", open: null },
   dy: { date: today(), open: null },
   sh: { hideOpt: false, draft: "" },
-  pm: { n: 3, meals: "ld", busy: false, err: "", wish: "", open: false },
+  pm: { n: 3, meals: (function () { try { return localStorage.getItem("kl-meals") || "ld"; } catch (e) { return "ld"; } })(), busy: false, err: "", wish: "", open: false },
   chat: { msgs: [], busy: false, err: "", draft: "" }
 };
 function freshState() { return { v: 1, zones: clone(DEFAULT_ZONES), prods: [], recs: clone(SEED_RECIPES), diary: [], shop: [], udict: [] }; }
@@ -127,6 +127,7 @@ function dictDefaults(d) {
   return { t: u.t || d.t, z: u.z || d.z || "f1", c: d.c, cell: d.cell, n0: d.n0 || 1, s: d.s };
 }
 function makeProd(o) {
+  try { remember(o.name, o.cat || (DICT[o.d] && DICT[o.d].cat)); } catch (e) {}
   const p = { id: uid(), name: o.name, d: o.d || null, t: o.t, c: o.c || "#C9B79A", cell: o.cell || "round", zone: o.zone, l: o.l == null ? 1 : o.l, have: o.have, max: o.max, exp: o.exp || null, added: today(), packs: Math.max(1, Math.round(o.packs || 1)), pk: o.pk || null, u: o.u || "г" };
   if (p.t === "count") { p.have = o.have == null ? 1 : o.have; p.max = Math.max(p.have, o.max || p.have); }
   return p;
@@ -572,6 +573,7 @@ function shDiaryAdd(sh) {
 /* ==================== ЗАКУПКИ ==================== */
 const WHY = { recipe: ["#F7E6EA", "#8E2E45"], low: ["#FDF3DC", "#6B4E12"], idea: ["#E6EFF5", "#2F4250"], manual: ["#F3EEE7", "#5E5249"], opt: ["#F3EEE7", "#5E5249"] };
 function shopAdd(o) {
+  try { remember(o.name, o.cat); } catch (e) {}
   if (o.d && S.shop.some((x) => !x.done && x.d === o.d)) { const ex = S.shop.find((x) => !x.done && x.d === o.d); if (o.why) o.why.forEach((w) => { if (!ex.why.some((y) => y[1] === w[1])) ex.why.push(w); }); return false; }
   const d = DICT[o.d];
   S.shop.push({ id: uid(), name: o.name || (d ? d.n : ""), qty: o.qty || "", cat: o.cat || (d && d.cat) || "other", d: o.d || null, pid: o.pid || null, why: o.why || [], opt: !!o.opt, done: false, t: Date.now() });
@@ -822,7 +824,7 @@ function viewHTML() { if (ui.view === "cook" || ui.view === "today" || ui.view =
 function sheetHTML() {
   const sh = ui.sheet; let body = "";
   if (sh.type === "prod") body = shProd2(sh); else if (sh.type === "add") body = shAdd2(sh); else if (sh.type === "cook") body = shCook(sh);
-  else if (sh.type === "dAdd") body = shDiaryAdd(sh); else if (sh.type === "share") body = shShare(sh); else if (sh.type === "aiRec") body = shAiRec(sh); else if (sh.type === "photo") body = shPhoto(sh); else if (sh.type === "mealRec") body = shMealRec(sh); else if (sh.type === "mealEdit") body = shMealEdit(sh); else if (sh.type === "addMenu") body = shAddMenu(); else if (sh.type === "toMenu") body = shToMenu(sh); else if (sh.type === "now") body = shNow(sh);
+  else if (sh.type === "dAdd") body = shDiaryAdd(sh); else if (sh.type === "share") body = shShare(sh); else if (sh.type === "aiRec") body = shAiRec(sh); else if (sh.type === "photo") body = shPhoto(sh); else if (sh.type === "mealRec") body = shMealRec(sh); else if (sh.type === "mealEdit") body = shMealEdit(sh); else if (sh.type === "addMenu") body = shAddMenu(); else if (sh.type === "shopItem") body = shShopItem(sh); else if (sh.type === "toMenu") body = shToMenu(sh); else if (sh.type === "now") body = shNow(sh);
   else if (sh.type === "saveRec") body = '<h2>Сохранить рецепт</h2><label class="lbl">Название<input class="in" id="srName" data-in="srName" value="' + esc(sh.name) + '"></label><div class="btns"><button class="btn" data-a="close">Отмена</button><button class="btn acc" data-a="srSave">Сохранить</button></div>';
   else if (sh.type === "gone") body = "<h2>" + esc(sh.name) + ' закончилось</h2><p class="p">Добавить в список покупок?</p><div class="btns"><button class="btn" data-a="close">Нет</button><button class="btn acc" data-a="goneShop">Да, в закупки</button></div>';
   else if (sh.type === "confirm") body = "<h2>" + esc(sh.title) + '</h2><p class="p">' + esc(sh.text) + '</p><div class="btns"><button class="btn" data-a="close">Отмена</button><button class="btn acc" data-a="confirmYes">' + esc(sh.yes) + "</button></div>";
@@ -1002,10 +1004,12 @@ const A = {
   daQuick(d) { const sh = ui.sheet, q = sh._quick[Number(d.v)]; if (!q) return; const e = q.k === "d" ? Object.assign(clone(q.e), { id: uid(), rate: "none" }) : { id: uid(), name: q.r.name, kcal: avgNums(q.r.kcal), p: q.r.p, cols: recCols(q.r), ings: q.r.ings.map((i) => i.n + " " + i.q).join(", "), ds: q.r.ings.filter((i) => i.d && i.g).map((i) => i.d), src: "Из рецептов", rate: "none" }; Object.assign(e, { date: ui.dy.date, meal: sh.meal, time: ui.dy.date === today() ? nowHM() : "", t: Date.now() }); S.diary.push(e); ui.sheet = null; commit(); },
   daManual() { const sh = ui.sheet; const name = (sh.name || "").trim(); if (!name) { toast("Впиши, что ела"); return; } S.diary.push({ id: uid(), date: ui.dy.date, meal: sh.meal, time: ui.dy.date === today() ? nowHM() : "", name: name, kcal: parseInt(sh.k, 10) || 0, p: parseInt(sh.p, 10) || 0, cols: ["#E8D9B5"], ings: "", ds: [], rate: "none", src: "Вручную", t: Date.now() }); ui.sheet = null; commit(); },
   /* закупки */
-  shAdd() { const name = ui.sh.draft.trim(); if (!name) return; const q = name.toLowerCase(); const d = DICT_LIST.find((x) => !x.virtual && (x.n.toLowerCase() === q || (x.syn || "").split(" ").indexOf(q) >= 0 || x.n.toLowerCase().indexOf(q) === 0)); shopAdd({ name: cap(name), d: d ? d.id : null, cat: d ? d.cat : "other", why: [["manual", "добавлено вручную"]] }); ui.sh.draft = ""; commit(); },
+  shAdd() { const name = ui.sh.draft.trim(); if (!name) return; const q = name.toLowerCase(); const d = DICT_LIST.find((x) => !x.virtual && (x.n.toLowerCase() === q || (x.syn || "").split(" ").indexOf(q) >= 0 || x.n.toLowerCase().indexOf(q) === 0)); const kn = knownList().find((x) => x.n.toLowerCase() === q); const cat = d ? d.cat : kn ? kn.cat : "other"; shopAdd({ name: cap(name), d: d ? d.id : null, cat: cat, why: [["manual", "добавлено вручную"]] }); remember(name, cat); ui.sh.draft = ""; commit(); if (cat === "other") { const it = S.shop.find((x) => !x.done && x.name === cap(name)); if (it) shGuessCat(it); } },
+  shPick(d) { const dd = DICT_LIST.find((x) => !x.virtual && x.n === d.v); shopAdd({ name: d.v, d: dd ? dd.id : null, cat: d.c || "other", why: [["manual", "добавлено вручную"]] }); remember(d.v, d.c); ui.sh.draft = ""; commit(); setTimeout(() => { const i = $("#shDraft"); if (i) i.focus(); }, 50); },
   shDel(d) { S.shop = S.shop.filter((x) => x.id !== d.id); commit(); },
   shOpt() { ui.sh.hideOpt = !ui.sh.hideOpt; render(); },
   shUnpack() {
+    S.shop.forEach((x) => { if (x.done && x.alt) { x.name = x.alt; x.d = null; if (x.altCat) x.cat = x.altCat; x.alt = ""; } });
     const done = S.shop.filter((x) => x.done); const placed = [];
     done.forEach((x) => {
       const d = DICT[x.d] || DICT_LIST.find((dd) => !dd.virtual && nameMatch(dd.n, x.name));
@@ -1039,7 +1043,8 @@ const IN = {
   recQ(v) { ui.r.q = v; const box = $("#recList"); if (box) box.innerHTML = recListHTML(); },
   srName(v) { ui.sheet.name = v; },
   daName(v) { ui.sheet.name = v; }, daK(v) { ui.sheet.k = v; }, daP(v) { ui.sheet.p = v; },
-  shDraft(v) { ui.sh.draft = v; },
+  shDraft(v) { ui.sh.draft = v; const el = $("#shSugg"); if (el) el.innerHTML = shSuggHTML(v); },
+  siAlt(v) { ui.sheet.alt = v; const el = $("#siSugg"); if (el) el.innerHTML = siSuggHTML(v); },
   aiWish(v) { if (ui.sheet) ui.sheet.wish = v; },
   phName(v, el) { const it = ui.sheet.items[Number(el.dataset.i)]; if (it) it.name = v; },
   prefs2(v) { let u = S.udict.find((x) => x.id === "prefs2"); if (!u) { u = { id: "prefs2" }; S.udict.push(u); } u.text = v; clearTimeout(IN.t); IN.t = setTimeout(() => commit(true), 800); },
@@ -1187,7 +1192,9 @@ function getPlan() { return S.udict.find((x) => x.id === "plan" && x.kind === "p
 function setPlan(p) { p.id = "plan"; p.kind = "plan"; const i = S.udict.findIndex((x) => x.id === "plan"); if (i >= 0) S.udict[i] = p; else S.udict.push(p); }
 function planDay(date) { const p = getPlan(); return p ? p.days.find((d) => d.date === date) || null : null; }
 function planMeal(date, slot) { const d = planDay(date); return d ? d[slot] : null; }
-const SLOTN = { l: "обед", d: "ужин" };
+const SLOTN = { b: "завтрак", l: "обед", d: "ужин" };
+const SLOT_ORDER = { b: 0, l: 1, d: 2 };
+const SLOT_LIST = [["b", "Завтрак", "#FBE7C6"], ["l", "Обед", "#DDEDD3"], ["d", "Ужин", "#E5DFF3"]];
 const WDS = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"];
 function dayTitle(date) { const n = diffDays(today(), date); return n === 0 ? "Сегодня" : n === 1 ? "Завтра" : cap(WDF[wdIdx(date)]) + ", " + fmtD(date); }
 const FRESH_CATS = { veg: 1, dairy: 1, protein: 1 };
@@ -1238,11 +1245,10 @@ function aiPlan() {
     if (!raw.length) throw new Error("ИИ не прислал меню — попробуй ещё раз");
     const old = getPlan();
     if (old) planBuyDrop(allKeys(old));
-    if (ui.pm.meals !== "ld") raw.forEach((x) => { if (x) x[ui.pm.meals === "d" ? "l" : "d"] = null; });
-    const plan = { made: today(), n: n, prep: String(r.prep || "").slice(0, 400), days: dates.map((d, i) => ({ date: d, l: ui.pm.meals !== "d" && raw[i] && raw[i].l && raw[i].l.name ? cleanMeal(raw[i].l, "l") : null, d: ui.pm.meals !== "l" && raw[i] && raw[i].d && raw[i].d.name ? cleanMeal(raw[i].d, "d") : null })) };
+    const plan = { made: today(), n: n, prep: String(r.prep || "").slice(0, 400), meals: ui.pm.meals, days: dates.map((d, i) => { const o = { date: d, b: null, l: null, d: null }; ["b", "l", "d"].forEach((k) => { if (ui.pm.meals.indexOf(k) >= 0 && raw[i] && raw[i][k] && raw[i][k].name) o[k] = cleanMeal(raw[i][k], k); }); return o; }) };
     setPlan(plan);
     (Array.isArray(r.buy) ? r.buy : []).slice(0, 40).forEach((b) => {
-      const keys = (Array.isArray(b.for) ? b.for : []).map((c) => { const m = String(c).match(/^(\d+)\s*([ld])/i); return m && dates[Number(m[1]) - 1] ? dates[Number(m[1]) - 1] + ":" + m[2].toLowerCase() : null; }).filter(Boolean);
+      const keys = (Array.isArray(b.for) ? b.for : []).map((c) => { const m = String(c).match(/^(\d+)\s*([bld])/i); return m && dates[Number(m[1]) - 1] ? dates[Number(m[1]) - 1] + ":" + m[2].toLowerCase() : null; }).filter(Boolean);
       planBuyAdd(b, keys.length ? keys : [dates[0] + ":d"]);
     });
     ui.pm.busy = false; ui.pm.open = false; ui.pm.day = dates[0]; commit();
@@ -1310,7 +1316,7 @@ function shMealRec(sh) {
     h += '<button class="btn" style="min-height:44px" data-a="mrEdit">Поправить вручную</button>';
   }
   h += "</section>";
-  h += '<div class="btns">' + recSaveBtn(r, "mrSave") + '<button class="btn acc" data-a="mrCooked">Приготовила</button></div>';
+  h += '<div class="btns">' + recSaveBtn(r, "mrSave") + (sh.date ? "" : '<button class="btn" style="font-size:13px" data-a="mrToMenu">Добавить в меню</button>') + '</div><button class="btn acc" data-a="mrCooked">Приготовила</button>';
   h += '<p class="small muted" style="margin:0;text-align:center">«Приготовила» сначала покажет, что уберу из «Дома», — можно поправить или отменить.</p>';
   return h;
 }
@@ -1341,31 +1347,44 @@ function mrTweak(wish) {
 function shMealEdit(sh) {
   const m = planMeal(sh.date, sh.slot);
   let h = '<div class="between"><h2>' + esc(dayLabel(sh.date)) + " · " + slotName(sh.slot) + '</h2><button class="ibtn" data-a="close" aria-label="Закрыть">' + ICON.x + "</button></div>";
-  if (m) {
-    h += '<p class="p" style="margin:0;font-weight:800">' + esc(m.name) + "</p>";
-    h += '<section class="card" style="gap:8px"><span style="font-size:14px;font-weight:800">Поправить это блюдо</span>';
-    if (sh.tweaking) h += '<p class="p" style="margin:0">Переделываю рецепт… обычно 10–30 секунд</p>';
-    else if (!m.rec) h += '<p class="p muted" style="margin:0">Рецепт ещё пишется — подожди немного.</p>';
-    else {
-      h += '<div class="chips">' + ["Проще", "Быстрее", "Больше белка", "Из того, что дома"].map((t) => '<button class="chip" data-a="mrTweak" data-v="' + t + '">' + t + "</button>").join("") + "</div>";
-      h += '<div class="row" style="gap:6px"><input class="in" id="mrWish" data-in="mrWish" value="' + esc(sh.wish || "") + '" placeholder="Своё: без сливок, вместо риса гречка"><button class="btn acc" style="flex:none;padding:0 14px" data-a="mrTweakGo">Переделать</button></div>';
-      if (sh.tweakErr) h += '<p class="small" style="color:#B8432E;margin:0">' + esc(sh.tweakErr) + "</p>";
-    }
-    h += "</section>";
+  if (m) h += '<p class="p" style="margin:0;font-weight:800">' + esc(m.name) + "</p>";
+  h += '<section class="card" style="gap:8px"><span style="font-size:14px;font-weight:800">' + (m ? "Что поменять?" : "Что приготовить?") + "</span>";
+  if (sh.tweaking || ui.pm.busy) h += '<p class="p" style="margin:0">Думаю… обычно 10–30 секунд</p>';
+  else if (m && !m.rec) h += '<p class="p muted" style="margin:0">Рецепт ещё пишется — подожди немного.</p>';
+  else {
+    const chips = m ? ["Проще", "Быстрее", "Больше белка", "Из того, что дома", "Совсем другое блюдо"] : ["Что-нибудь из того, что дома", "Быстрое", "Побольше белка"];
+    h += '<div class="chips">' + chips.map((t) => '<button class="chip" data-a="meAsk" data-v="' + t + '">' + t + "</button>").join("") + "</div>";
+    h += '<textarea class="in" id="mrWish" data-in="mrWish" rows="2" style="padding:10px 14px;line-height:1.4;resize:none" placeholder="' + (m ? "Своими словами: без сливок, вместо риса гречка, замени на суп…" : "Своими словами: гречка с грибами, что-то с рыбой…") + '">' + esc(sh.wish || "") + "</textarea>";
+    h += '<button class="btn acc" data-a="meAskGo">' + (m ? "Поменять" : "Добавить в меню") + "</button>";
+    if (sh.tweakErr) h += '<p class="small" style="color:#B8432E;margin:0">' + esc(sh.tweakErr) + "</p>";
   }
-  h += '<section class="card" style="gap:8px"><span style="font-size:14px;font-weight:800">' + (m ? "Заменить на другое блюдо" : "Что приготовить") + '</span><button class="btn" data-a="meSwap"' + (aiOn() ? "" : " disabled") + ">" + (m ? "Пусть нейронка предложит другое" : "Пусть нейронка предложит") + '</button><div class="row" style="gap:6px"><input class="in" id="meName" data-in="meName" value="' + esc(sh.name || "") + '" placeholder="Или впиши своё: гречка с грибами"><button class="btn acc" style="flex:none;padding:0 14px" data-a="meOwn">' + (m ? "Заменить" : "Добавить") + "</button></div></section>";
+  h += "</section>";
   if (m) {
     const p = getPlan(), others = p ? p.days.filter((d) => d.date !== sh.date && d.date >= today()) : [];
     if (others.length) h += '<div class="lbl">Перенести на другой день</div><div class="chips">' + others.map((d) => '<button class="chip" data-a="meMove" data-v="' + d.date + '">' + esc(dayLabel(d.date)) + "</button>").join("") + "</div>";
   }
   return h;
 }
+/* новое блюдо на пустое место — по словам пользователя */
+function meNew(wish) {
+  const sh = ui.sheet; if (!sh || sh.tweaking) return;
+  if (!wish) { ui.sheet = null; aiSwap(sh.date, sh.slot); return; }
+  sh.tweaking = true; sh.tweakErr = ""; render();
+  const msg = "Предложи одно блюдо на " + slotName(sh.slot) + ": " + wish + ". Пришли рецепт целиком в поле recipe." + (sh.slot[0] === "d" ? " Это ужин на двоих: мне и мужу." : "");
+  aiCall(Object.assign(aiFamily(), { task: "chat", msgs: [{ r: "u", t: msg }], codes: DICT_LIST.filter((d) => d.slot && !d.virtual).map((d) => [d.id, d.n]) })).then((r) => {
+    sh.tweaking = false;
+    if (!r.recipe || !Array.isArray(r.recipe.ings) || !r.recipe.ings.length) { sh.tweakErr = r.reply ? String(r.reply).slice(0, 300) : "Не получилось — попробуй сформулировать иначе"; if (ui.sheet === sh) render(); return; }
+    const rec = aiClean(r.recipe), meal = cleanMeal({ name: rec.name, time: rec.time, kcal: rec.kcal, p: rec.p }, sh.slot); meal.rec = rec;
+    const need = putInMenu(sh.date, sh.slot, meal); if (ui.sheet === sh) ui.sheet = null; commit();
+    toast("Добавила: " + rec.name + (need.length ? ". В покупки: " + need.join(", ") : ""));
+  }, (e) => { sh.tweaking = false; sh.tweakErr = e.message; if (ui.sheet === sh) render(); });
+}
 function nextDays(n) { const out = []; for (let i = 0; i < n; i++) out.push(addDays(today(), i)); return out; }
 function shToMenu(sh) {
   let h = '<div class="between"><h2>Добавить в меню</h2><button class="ibtn" data-a="close" aria-label="Закрыть">' + ICON.x + "</button></div>";
   h += '<p class="p" style="margin:0;font-weight:800">' + esc(sh.rec.name) + "</p>";
   h += '<div class="lbl">День</div><div class="chips">' + nextDays(7).map((d) => '<button class="chip' + (sh.date === d ? " on" : "") + '" data-a="tmDay" data-v="' + d + '">' + esc(dayLabel(d)) + "</button>").join("") + "</div>";
-  h += '<div class="lbl">Это будет</div><div class="lv">' + [["l", "Обед"], ["d", "Ужин"]].map((x) => '<button class="' + (sh.slot === x[0] ? "on" : "") + '" data-a="tmSlot" data-v="' + x[0] + '">' + x[1] + "</button>").join("") + "</div>";
+  h += '<div class="lbl">Это будет</div><div class="lv">' + SLOT_LIST.map((x) => '<button class="' + (sh.slot === x[0] ? "on" : "") + '" data-a="tmSlot" data-v="' + x[0] + '">' + x[1] + "</button>").join("") + "</div>";
   const day = planDay(sh.date), have = day ? slotsOf(day).filter((k) => k[0] === sh.slot) : [];
   if (have.length) h += '<p class="small muted" style="margin:0">Уже есть: ' + have.map((k) => "«" + esc(day[k].name) + "»").join(", ") + ". Можно добавить ещё одно блюдо или заменить.</p>";
   h += '<p class="small muted" style="margin:0">Чего нет дома — добавлю в покупки.</p>';
@@ -1422,7 +1441,7 @@ function pmSettingsHTML(p) {
   let h = '<section class="card big" style="gap:12px">';
   h += '<div class="between"><span style="font-size:15px;font-weight:800">' + (p ? "Пересоставить меню" : "Составить меню на ближайшие дни") + "</span>" + (p ? '<button class="ibtn" data-a="pmOpen" aria-label="Свернуть">' + ICON.x + "</button>" : "") + "</div>";
   h += '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">' + [3, 5, 7].map((n) => '<button class="chip' + (ui.pm.n === n ? " on" : "") + '" style="min-height:46px;justify-content:center;font-size:15px" data-a="pmN" data-v="' + n + '">' + n + " " + plural(n, "день", "дня", "дней") + "</button>").join("") + "</div>";
-  h += '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">' + [["ld", "Обед и ужин"], ["d", "Только ужин"], ["l", "Только обед"]].map((m) => '<button class="chip' + (ui.pm.meals === m[0] ? " on" : "") + '" style="min-height:46px;justify-content:center;font-size:12px;padding:0 4px;text-align:center" data-a="pmMeals" data-v="' + m[0] + '">' + m[1] + "</button>").join("") + "</div>";
+  h += '<div class="lbl" style="margin-bottom:-4px">Что готовим</div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">' + SLOT_LIST.map((m) => { const on = ui.pm.meals.indexOf(m[0]) >= 0; return '<button class="chip' + (on ? " on" : "") + '" aria-pressed="' + on + '" style="min-height:44px;justify-content:center;font-size:13px" data-a="pmMeals" data-v="' + m[0] + '">' + (on ? "✓ " : "") + m[1] + "</button>"; }).join("") + "</div>";
   if (p) h += '<p class="small muted" style="margin:0">Меню всегда одно: новое заменит текущее, а покупки для старого я уберу и соберу заново.</p>';
   h += '<label class="lbl">Пожелание — необязательно<input class="in" id="pmWish" data-in="pmWish" value="' + esc(ui.pm.wish || "") + '" placeholder="Например: больше рыбы, в субботу гости"></label>';
   h += '<button class="btn acc" style="min-height:54px" data-a="pmBuild"' + (ui.pm.busy || !aiOn() ? " disabled" : "") + ">" + (ui.pm.busy === "plan" ? "Составляю… обычно до минуты" : "Составить меню и список покупок") + "</button>";
@@ -1615,12 +1634,12 @@ function vShop2() {
 }
 
 /* ---------- чек: какие строки вычеркнуть из покупок ---------- */
-function receiptMatch(it) { return S.shop.find((x) => !x.done && ((it.same && x.d === it.same) || nameMatch(x.name, it.name) || (it.same && DICT[it.same] && nameMatch(x.name, DICT[it.same].n)))) || null; }
+function receiptMatch(it) { const m = (x) => (it.same && x.d === it.same) || nameMatch(x.name, it.name) || (x.alt && nameMatch(x.alt, it.name)) || (it.same && DICT[it.same] && nameMatch(x.name, DICT[it.same].n)); return S.shop.find((x) => x.done && m(x)) || S.shop.find((x) => !x.done && m(x)) || null; }
 
 /* ---------- действия ---------- */
 Object.assign(A, {
   pmN(d) { ui.pm.n = Number(d.v); render(); },
-  pmMeals(d) { ui.pm.meals = d.v; render(); },
+  pmMeals(d) { const has = ui.pm.meals.indexOf(d.v) >= 0; let m = has ? ui.pm.meals.replace(d.v, "") : ui.pm.meals + d.v; if (!m) return; ui.pm.meals = ["b", "l", "d"].filter((x) => m.indexOf(x) >= 0).join(""); try { localStorage.setItem("kl-meals", ui.pm.meals); } catch (e) {} render(); },
   pmOpen() { ui.pm.open = !ui.pm.open; render(); },
   chatSend() { const el = $("#chatQ"); chatSend(el ? el.value : ui.chat.draft); },
   chatPreset() { chatSend("Что мне приготовить из того, что есть дома? Предложи 2–3 варианта."); },
@@ -1652,6 +1671,9 @@ Object.assign(A, {
     const m = sh.i != null ? ui.chat.msgs[sh.i] : null; if (m) m.inMenu = dayLabel(sh.date) + ", " + slotName(slot);
     ui.sheet = null; commit(); toast("Добавила в меню" + (need.length ? ". В покупки: " + need.join(", ") : ". Всё нужное есть дома"));
   },
+  hintOff() { try { localStorage.setItem("kl-hint-home", "1"); } catch (e) {} render(); },
+  homeSort(d) { ui.homeSort = d.v; render(); },
+  homeCat(d) { ui.homeCat = ui.homeCat === d.v ? "" : d.v; render(); },
   pmDay(d) { ui.undo = null; ui.pm.day = d.v; render(); const sc = $("#scroller"); if (sc) sc.scrollTop = 0; },
   mCook(d) { const m = planMeal(d.v, d.s); if (!m || !m.rec) return; ui.sheet = { type: "mealRec", date: d.v, slot: d.s, meal: m, res: m.rec, busy: false, err: "", saved: false }; A.mrCooked(); },
   mMiss(d) { const m = planMeal(d.v, d.s); if (!m || !m.rec) return; const key = d.v + ":" + d.s, need = m.rec.ings.filter((i) => !ingHome(i) && !inShop(i.n)); need.forEach((i) => { const dd = DICT[i.d]; planBuyAdd({ n: i.n, q: i.q, cat: (dd && dd.cat) || "other" }, [key]); }); commit(); toast("Добавила в покупки: " + need.map((i) => i.n.toLowerCase()).join(", ")); },
@@ -1665,7 +1687,15 @@ Object.assign(A, {
     ui.sheet = null; ui.pm.day = d.v; commit(); toast("Перенесла на " + dayLabel(d.v));
   },
 
-  shTog(d) { const x = S.shop.find((y) => y.id === d.id); if (x) { x.done = !x.done; commit(); } },
+  shopMode(d) { ui.shopMode = d.v; render(); },
+  shItem(d) { ui.shHintSeen = true; ui.sheet = { type: "shopItem", id: d.id, alt: null }; render(); },
+  siBought() { const x = S.shop.find((y) => y.id === ui.sheet.id); if (!x) return; x.done = true; x.miss = false; x.alt = ""; ui.sheet = null; commit(); },
+  siAlt() { const el = $("#siAlt"), v = String((el ? el.value : ui.sheet.alt) || "").trim(); if (!v) { toast("Впиши, что взяла вместо"); return; } A.siAltPick({ v: v, c: "" }); },
+  siAltPick(d) { const x = S.shop.find((y) => y.id === ui.sheet.id); if (!x) return; x.alt = cap(d.v); x.done = true; x.miss = false; if (d.c) x.altCat = d.c; remember(x.alt, d.c || x.cat); ui.sheet = null; commit(); toast("Отметила: вместо «" + x.name + "» взяла «" + x.alt + "»"); },
+  siMiss() { const x = S.shop.find((y) => y.id === ui.sheet.id); if (!x) return; x.miss = !x.miss; x.done = false; x.alt = ""; ui.sheet = null; commit(); },
+  siDel() { const id = ui.sheet.id; S.shop = S.shop.filter((y) => y.id !== id); ui.sheet = null; commit(); },
+  shClearDone() { const n = S.shop.filter((x) => x.done).length; S.shop = S.shop.filter((x) => !x.done); commit(); toast("Убрала из списка: " + n); },
+  shTog(d) { const x = S.shop.find((y) => y.id === d.id); if (x) { x.done = !x.done; if (!x.done) x.alt = ""; x.miss = false; commit(); } },
   addMenu() { ui.sheet = { type: "addMenu" }; render(); },
   chatPreset2() { chatSend("Что у меня скоро испортится и что из этого приготовить сегодня?"); },
   chatOpt(d) { const m = ui.chat.msgs[Number(d.i)]; const o = m && m.opts && m.opts[Number(d.k)]; if (o) chatSend("Давай рецепт: " + o); },
@@ -1691,7 +1721,14 @@ Object.assign(A, {
     openCook({ name: r.name, kcal: r.kcal, p: r.p, cols: r.ings.filter((i) => i.d && DICT[i.d]).map((i) => DICT[i.d].c).slice(0, 6), ings: r.ings.map((i) => i.n + " " + i.q).join(", "), uses: r.ings.filter((i) => !(i.d && STAPLES[i.d]) && !/мише/i.test(i.n)).map((i) => ({ d: i.d, g: i.g || 0, n: i.n })), ds: r.ings.filter((i) => i.d && i.g).map((i) => i.d), src: sh.date ? "Из меню" : "Из того, что дома", plan: sh.date ? [sh.date, sh.slot] : null });
     ui.sheet.meal = sh.slot === "l" || sh.slot === "d" ? sh.slot : mealByTime(); render();
   },
-  nowGo() { aiNow(); },
+  nowGo() { chatSend("Что мне поесть прямо сейчас из того, что есть дома? Предложи 3 варианта до 25 минут."); },
+  meAsk(d) {
+    const sh = ui.sheet, m = planMeal(sh.date, sh.slot);
+    if (d.v === "Совсем другое блюдо") { ui.sheet = null; aiSwap(sh.date, sh.slot); return; }
+    if (m) mrTweak(d.v); else meNew(d.v);
+  },
+  meAskGo() { const sh = ui.sheet, el = $("#mrWish"), w = String((el ? el.value : sh.wish) || "").trim(), m = planMeal(sh.date, sh.slot); if (m) { if (!w) { toast("Напиши, что поменять, или выбери подсказку"); return; } mrTweak(w); } else meNew(w); },
+  mrToMenu() { const sh = ui.sheet; if (sh && sh.res) openToMenu(sh.res, sh.chatIdx); },
   nowPick(d) { const o = ui.sheet.opts[Number(d.i)]; if (o) openMealRec({ meal: o, stock: true }); },
   shCopyG(d) { const t = shopGroupText(!!d.v); const ok = () => toast("Скопировала " + t.split("\n").length + " " + plural(t.split("\n").length, "позицию", "позиции", "позиций") + " — вставь в доставку или отправь Мише"); try { navigator.clipboard.writeText(t).then(ok, () => { fallbackCopy(t); ok(); }); } catch (e) { fallbackCopy(t); ok(); } }
 });
@@ -1732,11 +1769,11 @@ function mealCard3(date, slot, m) {
   if (!r && !q) setTimeout(() => loadMealRec(date, slot), 0);
   const lunch = slot[0] === "l";
   let h = '<article class="meal3' + (m.done ? " done" : "") + '"><div class="mhead">' + dishArt(r ? r.ings : (m.uses || []).map((n) => ({ n: n })), 64);
-  h += '<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px"><div style="display:flex;align-items:center;gap:6px"><span class="mtag" style="background:' + (lunch ? "#DDEDD3" : "#E5DFF3") + '">' + (lunch ? "Обед · тебе" : "Ужин" + (m.her || m.him ? " на двоих" : "")) + '</span><span style="flex:1"></span><button class="mini3" data-a="meOpen" data-v="' + date + '" data-s="' + slot + '" aria-label="Изменить блюдо"' + (ui.pm.busy ? " disabled" : "") + ">" + ICON.pen + '</button><button class="mini3" data-a="mDel" data-v="' + date + '" data-s="' + slot + '" aria-label="Убрать блюдо из меню">' + ICON.x + '</button></div><h2 class="mname">' + esc(m.name) + '</h2><span class="mmeta">' + m.time + " мин" + (m.kcal ? " · " + m.kcal + " ккал" : "") + (m.p ? " · белок " + m.p + " г" : "") + "</span></div></div>";
+  h += '<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px"><div style="display:flex;align-items:center;gap:6px"><span class="mtag" style="background:' + (slot[0] === "b" ? "#FBE7C6" : lunch ? "#DDEDD3" : "#E5DFF3") + '">' + (slot[0] === "b" ? "Завтрак" : lunch ? "Обед · тебе" : "Ужин" + (m.her || m.him ? " на двоих" : "")) + '</span><span style="flex:1"></span><button class="mini3" data-a="meOpen" data-v="' + date + '" data-s="' + slot + '" aria-label="Изменить блюдо"' + (ui.pm.busy ? " disabled" : "") + ">" + ICON.pen + '</button><button class="mini3" data-a="mDel" data-v="' + date + '" data-s="' + slot + '" aria-label="Убрать блюдо из меню">' + ICON.x + '</button></div><h2 class="mname">' + esc(m.name) + '</h2><span class="mmeta">' + m.time + " мин" + (m.kcal ? " · " + m.kcal + " ккал" : "") + (m.p ? " · белок " + m.p + " г" : "") + "</span></div></div>";
   if (m.her || m.him) h += '<div class="kv" style="margin:0 14px 10px"><div><p class="k">Тебе</p><p class="v">' + esc(m.her || "—") + '</p></div><div><p class="k">Мише</p><p class="v">' + esc(m.him || "—") + "</p></div></div>";
   if (r) {
     const need = r.ings.filter((i) => !ingHome(i) && !inShop(i.n));
-    h += '<div class="msec"><h3 class="mh">Продукты</h3><div class="chips" style="gap:5px">' + r.ings.map((i) => { const ok = ingHome(i), sh = !ok && inShop(i.n); return '<span class="ing3 ' + (ok ? "ok" : sh ? "shop" : "no") + '">' + (ok ? "✓ " : sh ? "🛒 " : "+ ") + esc(i.n) + (i.q ? ' <span class="q">' + esc(i.q) + "</span>" : "") + "</span>"; }).join("") + "</div>";
+    h += '<div class="msec"><h3 class="mh">Продукты</h3><div class="chips" style="gap:5px">' + r.ings.map((i) => { const ok = ingHome(i), sh = !ok && inShop(i.n); const ms = !ok && S.shop.some((x) => x.miss && nameMatch(x.name, i.n)); return '<span class="ing3 ' + (ok ? "ok" : ms ? "no" : sh ? "shop" : "no") + '">' + (ok ? "✓ " : ms ? "✗ " : sh ? "🛒 " : "+ ") + esc(i.n) + (ms ? " — не нашлось" : "") + (i.q ? ' <span class="q">' + esc(i.q) + "</span>" : "") + "</span>"; }).join("") + "</div>";
     if (need.length) h += '<button class="btn ghost" style="margin-top:4px" data-a="mMiss" data-v="' + date + '" data-s="' + slot + '">Добавить недостающее в покупки (' + need.length + ")</button>";
     h += '</div><div class="msec"><h3 class="mh">Как готовить</h3>' + r.steps.map((s, k) => '<div class="st3"><span class="num">' + (k + 1) + '</span><span>' + esc(s[0]) + (s[1] ? ' <b class="dv">· ' + esc(s[1]) + "</b>" : "") + (s[2] ? '<span class="tp">' + esc(s[2]) + "</span>" : "") + "</span></div>").join("") + "</div>";
   } else if (q && q.indexOf("err:") === 0) {
@@ -1767,7 +1804,7 @@ function vMenu3() {
   const day = p.days.find((d) => d.date === ui.pm.day);
   if (ui.undo) h += '<div class="undo3"><span>Убрала «' + esc(ui.undo.meal.name) + '»</span><button data-a="mUndo">Вернуть</button></div>';
   slotsOf(day).forEach((k) => { h += mealCard3(day.date, k, day[k]); });
-  const empty = [["l", "Обед"], ["d", "Ужин"]].filter((s) => !slotsOf(day).some((k) => k[0] === s[0]));
+  const used = p.meals || "ld", empty = SLOT_LIST.filter((s) => used.indexOf(s[0]) >= 0 && !slotsOf(day).some((k) => k[0] === s[0]));
   if (empty.length) h += '<div class="btns">' + empty.map((s) => '<button class="btn ghost" data-a="meOpen" data-v="' + day.date + '" data-s="' + s[0] + '">+ ' + s[1] + "</button>").join("") + "</div>";
   if (p.prep) h += '<p class="small muted" style="margin:0;padding:0 4px"><b>Заготовка:</b> ' + esc(p.prep) + "</p>";
   h += '<button class="btn ghost" style="margin-top:4px" data-a="go" data-v="builder">Собрать блюдо самой</button>';
@@ -1802,7 +1839,7 @@ function vChat3() {
 const CAT_DOT = { ready: "#C0603A", veg: "#3F7D54", dairy: "#4A7BB0", protein: "#B85A30", grocery: "#B7791F", nuts: "#8A6A3F", sauce: "#7A5AA6", frozen: "#4C9AB0", other: "#9A8B7C" };
 function homeRow3(p) {
   const st = pStatus(p), c = st === "urgent" ? "#B8432E" : st === "soon" ? "#9A6412" : "#786A5E";
-  return '<button class="row3" data-a="prod" data-id="' + p.id + '">' + emoBadge(foodEmo(p.name, catOf(p)), (SHOP_CATS.find((x) => x[0] === catOf(p)) || [0, 0, "#F4ECE0"])[2]) + '<span class="nm3">' + esc(p.name) + '</span><span class="rt3"><span>' + esc(qtyShort(p)) + "</span>" + (p.exp ? '<b style="color:' + c + '">' + esc(expLabel(p)) + "</b>" : "") + "</span></button>";
+  return '<button class="row3" data-a="prod" data-id="' + p.id + '">' + emoBadge(foodEmo(p.name, catOf(p)), (SHOP_CATS.find((x) => x[0] === catOf(p)) || [0, 0, "#F4ECE0"])[2]) + '<span class="nm3">' + esc(p.name) + '</span><span class="rt3"><span>' + esc(qtyShort(p)) + "</span>" + (p.exp ? '<b style="color:' + c + '">' + esc(expLabel(p)) + "</b>" : "") + "</span>" + ICON.chev + "</button>";
 }
 function grp3(title, dot, items, warn) {
   return '<section class="grp3"><div class="gh3"><span class="gdot" style="background:' + dot + '"></span><h2' + (warn ? ' style="color:#A63B26"' : "") + ">" + title + '</h2><span class="gn">' + items.length + '</span></div><div class="gbox' + (warn ? " warn" : "") + '">' + items.join("") + "</div></section>";
@@ -1811,9 +1848,23 @@ function vHome3() {
   const all = S.prods.filter((p) => !isEmptyP(p)), q = (ui.homeQ || "").trim().toLowerCase();
   let h = head3("Дома", all.length + " " + plural(all.length, "продукт", "продукта", "продуктов"));
   h += '<label class="search3"><span class="sr">Найти продукт</span>' + ICON.search + '<input class="in" id="homeQ" data-in="homeQ" value="' + esc(ui.homeQ || "") + '" placeholder="Найти: сыр, рис…" autocomplete="off"></label>';
-  const list = q ? all.filter((p) => p.name.toLowerCase().indexOf(q) >= 0) : all;
+  const sort = ui.homeSort || "cat", fc = ui.homeCat || "";
+  let hintOff = false; try { hintOff = localStorage.getItem("kl-hint-home") === "1"; } catch (e) {}
+  if (all.length && !hintOff) h += '<div class="hint3"><span>Нажми на продукт — поменяешь количество и срок или отметишь, что закончился.</span><button data-a="hintOff" aria-label="Понятно, скрыть подсказку">Понятно</button></div>';
+  h += '<div class="seg3" role="group" aria-label="Порядок">' + [["cat", "По категориям"], ["exp", "По сроку"], ["abc", "А–Я"]].map((x) => '<button class="' + (sort === x[0] ? "on" : "") + '" aria-pressed="' + (sort === x[0]) + '" data-a="homeSort" data-v="' + x[0] + '">' + x[1] + "</button>").join("") + "</div>";
+  const cats = SHOP_CATS.filter((c) => all.some((p) => catOf(p) === c[0]));
+  if (cats.length > 1) h += '<div class="chips catf3">' + [["", "Все", all.length]].concat(cats.map((c) => [c[0], c[1], all.filter((p) => catOf(p) === c[0]).length])).map((c) => '<button class="chip' + (fc === c[0] ? " on" : "") + '" data-a="homeCat" data-v="' + c[0] + '">' + (c[0] ? '<span class="gdot" style="background:' + (CAT_DOT[c[0]] || "#9A8B7C") + '"></span>' : "") + c[1] + ' <span class="muted">' + c[2] + "</span></button>").join("") + "</div>";
+  let list = q ? all.filter((p) => p.name.toLowerCase().indexOf(q) >= 0) : all;
+  if (fc) list = list.filter((p) => catOf(p) === fc);
   if (q && !list.length) h += '<p class="p muted">Ничего не нашла по «' + esc(q) + "».</p>";
-  const soon = q ? [] : list.filter((p) => pStatus(p) === "urgent" || pStatus(p) === "soon").sort((a, b) => (a.exp < b.exp ? -1 : 1));
+  if (sort !== "cat") {
+    const byExp = (a, b) => (a.exp && b.exp ? (a.exp < b.exp ? -1 : 1) : a.exp ? -1 : b.exp ? 1 : a.name.localeCompare(b.name, "ru"));
+    const sorted = list.slice().sort(sort === "exp" ? byExp : (a, b) => a.name.localeCompare(b.name, "ru"));
+    if (sorted.length) h += grp3(sort === "exp" ? "Сначала то, что скоро испортится" : "По алфавиту", "#9A8B7C", sorted.map(homeRow3));
+    h += '<div style="height:64px"></div><button class="fab3" data-a="addMenu">' + ICON.plus + " Добавить</button>";
+    return h;
+  }
+  const soon = q || fc ? [] : list.filter((p) => pStatus(p) === "urgent" || pStatus(p) === "soon").sort((a, b) => (a.exp < b.exp ? -1 : 1));
   if (soon.length) h += grp3("Пора доесть", "#B8432E", soon.map(homeRow3), true);
   if (!all.length) h += '<div class="empty"><h3>Пока пусто</h3><p class="p">Нажми «Добавить» внизу — можно вписать продукт, сфоткать чек или сами продукты.</p></div>';
   SHOP_CATS.forEach((c) => { const its = list.filter((p) => catOf(p) === c[0] && soon.indexOf(p) < 0).sort((a, b) => a.name.localeCompare(b.name, "ru")); if (its.length) h += grp3(c[1], CAT_DOT[c[0]] || "#9A8B7C", its.map(homeRow3)); });
@@ -1834,21 +1885,57 @@ function shAddMenu() {
 }
 
 /* ---------- Покупки ---------- */
+const AISLES = ["veg", "dairy", "protein", "grocery", "nuts", "sauce", "frozen", "ready", "other"];
 function shopRow3(x) {
-  return '<div class="row3 sh' + (x.done ? " dn" : "") + '"><button class="ck3" data-a="shTog" data-id="' + x.id + '" aria-pressed="' + !!x.done + '" aria-label="' + (x.done ? "Вернуть в список: " : "Положила в корзину: ") + esc(x.name) + '">' + (x.done ? ICON.tick : "") + '</button><button class="shn3" data-a="shTog" data-id="' + x.id + '" tabindex="-1">' + emoBadge(foodEmo(x.name, x.cat)) + '<span class="nm3">' + esc(x.name) + '</span><span class="q3">' + esc(x.qty) + '</span></button><button class="x3" data-a="shDel" data-id="' + x.id + '" aria-label="Удалить ' + esc(x.name) + '">' + ICON.x + "</button></div>";
+  const sub = x.alt ? '<span class="alt3">→ взяла: ' + esc(x.alt) + "</span>" : "";
+  return '<div class="row3 sh' + (x.done ? " dn" : "") + '"><button class="ck3" data-a="shTog" data-id="' + x.id + '" aria-pressed="' + !!x.done + '" aria-label="' + (x.done ? "Вернуть в список: " : "Купила: ") + esc(x.name) + '">' + (x.done ? ICON.tick : "") + '</button><button class="shn3" data-a="shItem" data-id="' + x.id + '" aria-label="' + esc(x.name) + ': купила другое, не нашла, убрать">' + emoBadge(foodEmo(x.name, x.cat)) + '<span class="nm3"><span class="nmt">' + esc(x.name) + "</span>" + sub + '</span><span class="q3">' + esc(x.qty) + "</span>" + ICON.chev + "</button></div>";
 }
 function vShop3() {
-  const todo = S.shop.filter((x) => !x.done), done = S.shop.filter((x) => x.done);
-  let h = head3("Покупки", todo.length ? "Осталось купить " + todo.length : S.shop.length ? "Всё в корзине" : "Список пуст", '<button class="ibtn" data-a="share" aria-label="Поделиться списком">' + ICON.share + "</button>");
-  [[true, "Свежее"], [false, "Про запас"]].forEach((g) => {
-    const its = S.shop.filter((x) => isFresh(x) === g[0]); if (!its.length) return;
-    h += '<section class="grp3"><div class="gh3"><h2 style="flex:1">' + g[1] + '</h2><button class="btn" style="min-height:36px;font-size:12px;padding:0 10px" data-a="shCopyG" data-v="' + (g[0] ? "1" : "") + '">Скопировать</button></div><div class="gbox">' + its.map(shopRow3).join("") + "</div></section>";
-  });
+  const live = S.shop.filter((x) => !x.miss), todo = live.filter((x) => !x.done), done = live.filter((x) => x.done), miss = S.shop.filter((x) => x.miss);
+  const mode = ui.shopMode || "aisle";
+  let h = head3("Покупки", todo.length ? "Осталось купить " + todo.length : S.shop.length ? "Всё куплено" : "Список пуст", '<button class="ibtn" data-a="share" aria-label="Поделиться списком">' + ICON.share + "</button>");
+  if (S.shop.length) h += '<div class="seg3" style="grid-template-columns:repeat(2,minmax(0,1fr))" role="group" aria-label="Как показать">' + [["aisle", "По отделам магазина"], ["fresh", "Свежее и про запас"]].map((x) => '<button class="' + (mode === x[0] ? "on" : "") + '" aria-pressed="' + (mode === x[0]) + '" data-a="shopMode" data-v="' + x[0] + '">' + x[1] + "</button>").join("") + "</div>";
+  if (todo.length && !ui.shHintSeen) h += '<p class="small muted" style="margin:0;padding:0 4px">Кружок — купила. Нажми на название, если взяла другое или не нашла.</p>';
+  if (mode === "aisle") {
+    AISLES.forEach((c) => {
+      const its = live.filter((x) => (SHOP_CATS.some((y) => y[0] === x.cat) ? x.cat : "other") === c); if (!its.length) return;
+      const cc = SHOP_CATS.find((y) => y[0] === c);
+      h += '<section class="grp3"><div class="gh3"><span class="gdot" style="background:' + (CAT_DOT[c] || "#9A8B7C") + '"></span><h2>' + cc[1] + '</h2><span class="gn">' + its.filter((x) => !x.done).length + '</span></div><div class="gbox">' + its.map(shopRow3).join("") + "</div></section>";
+    });
+  } else {
+    [[true, "Свежее"], [false, "Про запас"]].forEach((g) => {
+      const its = live.filter((x) => isFresh(x) === g[0]); if (!its.length) return;
+      h += '<section class="grp3"><div class="gh3"><h2 style="flex:1">' + g[1] + '</h2><button class="btn" style="min-height:36px;font-size:12px;padding:0 10px" data-a="shCopyG" data-v="' + (g[0] ? "1" : "") + '">Скопировать</button></div><div class="gbox">' + its.map(shopRow3).join("") + "</div></section>";
+    });
+  }
+  if (miss.length) h += '<section class="grp3"><div class="gh3"><span class="gdot" style="background:#B8432E"></span><h2>Не нашлось</h2><span class="gn">' + miss.length + '</span></div><div class="gbox warn">' + miss.map(shopRow3).join("") + "</div></section>";
   if (!S.shop.length) h += '<div class="empty"><h3>Здесь пока пусто</h3><p class="p">Список собирается сам из меню. Ещё сюда попадает то, что закончилось, — или впиши вручную.</p></div>';
-  h += '<div class="row" style="gap:6px"><input class="in" id="shDraft" data-in="shDraft" placeholder="Что ещё купить?" value="' + esc(ui.sh.draft) + '" enterkeyhint="done"><button class="btn acc" style="flex:none;padding:0 16px" data-a="shAdd">В список</button></div>';
-  if (S.shop.length) h += '<button class="btn ghost" style="color:#B8432E;border:none" data-a="shClear">Очистить список</button>';
-  if (done.length) h += '<div class="cart3"><button data-a="shUnpack">Купила — положить домой (' + done.length + ")</button></div>";
+  h += '<div class="row" style="gap:6px"><input class="in" id="shDraft" data-in="shDraft" placeholder="Что ещё купить?" value="' + esc(ui.sh.draft) + '" enterkeyhint="done" autocomplete="off"><button class="btn acc" style="flex:none;padding:0 16px" data-a="shAdd">В список</button></div><div id="shSugg" class="chips" style="gap:6px">' + shSuggHTML(ui.sh.draft) + "</div>";
+  if (done.length) {
+    h += '<section class="card" style="gap:8px"><span style="font-size:14px;font-weight:800">Куплено ' + done.length + " " + plural(done.length, "продукт", "продукта", "продуктов") + "</span>";
+    if (aiOn()) h += '<label class="btn" style="cursor:pointer">' + ICON.camera + ' Сфоткать чек — разложу домой<input type="file" accept="image/*" data-ch="receipt" style="display:none"></label>';
+    h += '<div class="btns"><button class="btn ghost" style="font-size:13px" data-a="shUnpack">Домой без чека</button><button class="btn ghost" style="font-size:13px" data-a="shClearDone">Убрать отмеченные</button></div></section>';
+  }
+  if (S.shop.length) h += '<button class="btn ghost" style="color:#B8432E;border:none" data-a="shClear">Очистить весь список</button>';
   return h;
+}
+function shShopItem(sh) {
+  const x = S.shop.find((y) => y.id === sh.id); if (!x) return "";
+  let h = '<div class="between"><h2>' + esc(x.name) + (x.qty ? ' <span class="muted" style="font-size:15px">' + esc(x.qty) + "</span>" : "") + '</h2><button class="ibtn" data-a="close" aria-label="Закрыть">' + ICON.x + "</button></div>";
+  h += '<button class="opt3row" data-a="siBought"><span class="oic" style="background:#E7F0E2;color:#3F7D54">' + ICON.tick.replace('#fff', '#3F7D54') + '</span><b style="flex:1;font-size:15px">' + (x.done && !x.alt ? "Купила ✓" : "Купила") + "</b></button>";
+  h += '<section class="card" style="gap:8px"><span style="font-size:14px;font-weight:800">Взяла другое вместо</span><div class="row" style="gap:6px"><input class="in" id="siAlt" data-in="siAlt" value="' + esc(sh.alt != null ? sh.alt : x.alt || "") + '" placeholder="Например: соус терияки" autocomplete="off"><button class="btn acc" style="flex:none;padding:0 14px" data-a="siAlt">Готово</button></div><div id="siSugg" class="chips" style="gap:6px">' + siSuggHTML(sh.alt || "") + "</div></section>";
+  h += '<button class="opt3row" data-a="siMiss"><span class="oic">' + ICON.x + '</span><span style="flex:1;display:flex;flex-direction:column;gap:1px"><b style="font-size:15px">' + (x.miss ? "Вернуть в список" : "Не нашла") + '</b><span class="small muted">' + (x.miss ? "снова искать в магазине" : "оставлю на следующий поход") + "</span></span></button>";
+  h += '<button class="btn ghost" style="color:#B8432E;border:none" data-a="siDel">Убрать из списка</button>';
+  return h;
+}
+function siSuggHTML(q) { return knownSugg(q).map((x) => '<button class="chip sugg3" data-a="siAltPick" data-v="' + esc(x.n) + '" data-c="' + x.cat + '">' + emoBadge(foodEmo(x.n, x.cat)) + esc(x.n) + "</button>").join(""); }
+/* незнакомый продукт — спросить у нейронки отдел магазина, один раз */
+function shGuessCat(item) {
+  if (!aiOn() || (item.cat && item.cat !== "other")) return;
+  aiCall({ task: "product", name: item.name, known: DICT_LIST.filter((x) => !x.virtual && !x.ai).map((x) => [x.id, x.n]) }).then((r) => {
+    const c = r && SHOP_CATS.some((y) => y[0] === r.cat) ? r.cat : null; if (!c) return;
+    const x = S.shop.find((y) => y.id === item.id); if (x) x.cat = c; remember(item.name, c); commit(true); if (ui.view === "shop") render();
+  }, () => {});
 }
 
 
@@ -1870,18 +1957,40 @@ function builderToRes() {
   const C = bCalc(), ST = bSteps(C), k = Math.round(C.tot.k / 5) * 5;
   return { name: autoName(C), time: ST.mins, serv: "1 порция", kcal: k, p: Math.round(C.tot.p), note: "", ings: C.items.map((x) => ({ n: DICT[x.d].n, q: x.d === "eggs" ? Math.max(1, Math.round(x.g / 50)) + " шт." : x.g + " г", d: x.d, g: x.g })), steps: ST.steps.map((x) => [x.text, x.device || "", x.tip || ""]) };
 }
-function openToMenu(rec, chatIdx) { ui.sheet = { type: "toMenu", i: chatIdx, rec: rec, date: (getPlan() && ui.pm.day) || today(), slot: new Date().getHours() < 15 ? "l" : "d" }; render(); }
+function openToMenu(rec, chatIdx) { ui.sheet = { type: "toMenu", i: chatIdx, rec: rec, date: (getPlan() && ui.pm.day) || today(), slot: new Date().getHours() < 11 ? "b" : new Date().getHours() < 16 ? "l" : "d" }; render(); }
 
 
 /* несколько блюд на один приём пищи: ключи l, l2, d, d2… */
-const isSlot = (k) => /^[ld]\d*$/.test(k);
-function slotsOf(day) { return Object.keys(day).filter((k) => isSlot(k) && day[k]).sort((a, b) => (a[0] !== b[0] ? (a[0] === "l" ? -1 : 1) : (Number(a.slice(1)) || 1) - (Number(b.slice(1)) || 1))); }
+const isSlot = (k) => /^[bld]\d*$/.test(k);
+function slotsOf(day) { return Object.keys(day).filter((k) => isSlot(k) && day[k]).sort((a, b) => (a[0] !== b[0] ? SLOT_ORDER[a[0]] - SLOT_ORDER[b[0]] : (Number(a.slice(1)) || 1) - (Number(b.slice(1)) || 1))); }
 function freeSlot(day, base) { if (!day[base]) return base; let n = 2; while (day[base + n]) n++; return base + n; }
 function allKeys(p) { return p ? p.days.reduce((a, d) => a.concat(slotsOf(d).map((k) => d.date + ":" + k)), []) : []; }
 function slotName(slot) { return SLOTN[slot[0]]; }
 /* дни меню считаются от первого дня: 1 день, 2 день… */
 function planStart() { const p = getPlan(); return p && p.days.length ? p.days[0].date : today(); }
 function absDay(date) { return diffDays(planStart(), date) + 1; }
+
+
+/* память продуктов: всё, что когда-то было дома или в покупках */
+function knownList() { let u = S.udict.find((x) => x.id === "known"); if (!u) { u = { id: "known", kind: "known", items: [] }; S.udict.push(u); } return u.items; }
+function remember(name, cat) {
+  name = cap(String(name || "").trim()); if (!name || name.length > 60) return;
+  const L = knownList(), ex = L.find((x) => x.n.toLowerCase() === name.toLowerCase());
+  if (ex) { ex.t = Date.now(); if (cat && cat !== "other") ex.cat = cat; } else L.push({ n: name, cat: cat || "other", t: Date.now() });
+  if (L.length > 400) { L.sort((a, b) => b.t - a.t); L.length = 400; }
+}
+function knownSugg(q) {
+  q = String(q || "").trim().toLowerCase(); if (q.length < 2) return [];
+  const seen = {}, out = [];
+  const push = (n, cat) => { const k = n.toLowerCase(); if (seen[k]) return; seen[k] = 1; out.push({ n: n, cat: cat }); };
+  const hit = (n) => { const l = n.toLowerCase(); return l.indexOf(q) === 0 || l.split(/[\s,()-]+/).some((w) => w.indexOf(q) === 0); };
+  knownList().slice().sort((a, b) => b.t - a.t).forEach((x) => { if (hit(x.n)) push(x.n, x.cat); });
+  S.prods.forEach((x) => { if (hit(x.name)) push(x.name, catOf(x)); });
+  DICT_LIST.forEach((d) => { if (!d.virtual && hit(d.n)) push(d.n, d.cat); });
+  const inList = S.shop.filter((x) => !x.done).map((x) => x.name.toLowerCase());
+  return out.filter((x) => inList.indexOf(x.n.toLowerCase()) < 0).slice(0, 6);
+}
+function shSuggHTML(q) { return knownSugg(q).map((x) => '<button class="chip sugg3" data-a="shPick" data-v="' + esc(x.n) + '" data-c="' + x.cat + '">' + emoBadge(foodEmo(x.n, x.cat)) + esc(x.n) + "</button>").join(""); }
 
 /* ---------- запуск ---------- */
 (async function boot() {

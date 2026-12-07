@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Кладовая">
-<meta name="theme-color" content="#F6EFE5">
+<meta name="theme-color" content="#EEE5D8">
 <title>Кладовая</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -304,6 +304,52 @@ html,body{overflow:hidden;overscroll-behavior:none}
 .size3 button{min-height:30px;padding:0 10px;border-radius:999px;border:1px solid var(--gline);background:rgba(255,255,255,.55);font-size:12px;font-weight:800;color:#5C4E43;font-family:inherit}
 .size3 button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 .meal3.small3 .mhead{padding:10px 12px}.meal3.small3 .mfoot{padding:0 12px 12px}
+
+/* ===== Кладовая 4.0 — жидкое стекло ===== */
+:root{--g4:linear-gradient(160deg,rgba(255,255,255,.68),rgba(255,255,255,.36));--g4sh:inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 1px rgba(255,255,255,.3),0 1px 2px rgba(80,50,20,.06),0 12px 32px rgba(80,50,20,.12);--g4blur:blur(22px) saturate(190%);--bg:#EEE5D8}
+html{background:#EEE5D8}
+body{background-color:#EEE5D8!important;background-image:radial-gradient(44% 26% at 6% 10%,rgba(255,164,112,.78),transparent 72%),radial-gradient(42% 30% at 100% 40%,rgba(132,192,144,.66),transparent 72%),radial-gradient(48% 28% at 0% 74%,rgba(182,160,238,.6),transparent 72%),radial-gradient(46% 26% at 96% 98%,rgba(255,204,104,.66),transparent 72%),linear-gradient(180deg,rgba(255,255,255,.22),rgba(110,80,50,.07))!important;background-size:auto!important;background-attachment:fixed}
+/* стекло: материал + блик по кромке */
+.card,.meal3,.gbox,.days3,.shopbar3,.bub.a,.opt3row,.back3,.ibtn:not(.acc),.btn:not(.acc):not(.ghost):not(.green),.chip,.in,.empty,.mini3,.nav3,.cart3,.ask3,.seg3{background:var(--g4)!important;-webkit-backdrop-filter:var(--g4blur);backdrop-filter:var(--g4blur);border:none!important;box-shadow:var(--g4sh)!important}
+.card,.meal3,.gbox,.days3,.shopbar3,.bub.a,.opt3row,.back3,.ibtn,.btn,.chip,.empty,.mini3,.seg3{position:relative}
+.card::before,.meal3::before,.gbox::before,.days3::before,.shopbar3::before,.bub.a::before,.opt3row::before,.back3::before,.ibtn::before,.btn:not(.ghost)::before,.chip::before,.empty::before,.mini3::before,.nav3::before,.cart3::before,.ask3::before,.seg3::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:linear-gradient(150deg,#fff,rgba(255,255,255,.15) 35%,rgba(255,255,255,0) 60%,rgba(255,255,255,.75));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+/* тонированное стекло */
+.btn.acc,.send3,.fab3,.ibtn.acc{background:linear-gradient(180deg,rgba(218,124,78,.94),rgba(176,80,40,.94))!important;color:#fff!important;border:none!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -1px 0 rgba(0,0,0,.08),0 8px 20px rgba(176,80,40,.32)!important}
+.btn.green{background:linear-gradient(180deg,rgba(84,156,106,.95),rgba(56,116,76,.95))!important;color:#fff!important;border:none!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 8px 20px rgba(56,116,76,.3)!important;opacity:1!important}
+.btn.ghost{background:rgba(255,255,255,.28)!important;border:none!important}
+.shopbar3,.cart3{background:linear-gradient(160deg,rgba(214,238,204,.8),rgba(214,238,204,.46))!important}
+.meal3.left3{background:linear-gradient(160deg,rgba(214,232,250,.74),rgba(214,232,250,.4))!important}
+.meal3.left3 .mtag{background:rgba(255,255,255,.6)!important;color:#3C5A78}
+/* скругления: спокойнее, капсула только у нижней панели */
+.meal3,.card,.gbox,.empty{border-radius:16px!important}
+.btn,.in,.back3,.opt3row,.cart3,.ask3,.shopbar3{border-radius:12px!important}
+.ibtn,.mini3{border-radius:11px!important}
+.chip,.mtag,.ing3,.size3 button,.sugg3 button,.alt3{border-radius:8px!important}
+.seg3{border-radius:10px!important}.seg3 button{border-radius:8px!important}
+.hint3,.undo3{border-radius:12px!important}
+.bub{border-radius:14px!important}
+.nav3{border-radius:999px!important}.nav3 button{border-radius:999px!important}
+/* лупа-подсветка выбранного */
+.nav3 button.on,.seg3 button.on,.chip.on,.lv button.on{background:rgba(255,255,255,.9)!important;color:#9A4A26!important;box-shadow:inset 0 1px 0 #fff,0 2px 8px rgba(80,50,20,.16)!important}
+.size3 button{background:rgba(255,255,255,.55)!important;border:none!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.8)}
+.size3 button.on{background:rgba(255,255,255,.92)!important;color:#9A4A26!important;box-shadow:inset 0 1px 0 #fff,0 2px 6px rgba(80,50,20,.16)!important}
+/* дни: одна стеклянная полоска, прилипает при прокрутке, точка ритма */
+.days3{position:sticky!important;top:calc(6px + env(safe-area-inset-top));z-index:6;padding:4px;gap:2px!important;border-radius:14px!important}
+.days3 button,.days3 button.on,.days3 button.today:not(.on){min-height:42px;border-radius:10px!important;background:transparent!important;border:none!important;box-shadow:none!important;color:#5E5046!important;-webkit-backdrop-filter:none;backdrop-filter:none;gap:4px}
+.days3 button::before{display:none}
+.days3 button.on{background:rgba(255,255,255,.9)!important;color:var(--ink)!important;box-shadow:inset 0 1px 0 #fff,0 2px 8px rgba(80,50,20,.16)!important}
+.days3 button.today:not(.on) .dl4{color:#9A4A26}
+.dl4{font-size:13px;font-weight:800;line-height:1;white-space:nowrap}.dl4 b{font-size:13px}
+.dot4{display:block;width:6px;height:6px;border-radius:50%;background:transparent}
+.dot4.c{background:#C8673A}.dot4.l{background:#6C9CCB}
+/* мягкое размытие под статус-баром */
+#app::after{content:"";position:absolute;left:0;right:0;top:0;height:calc(env(safe-area-inset-top) + 22px);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);-webkit-mask:linear-gradient(#000 50%,transparent);mask:linear-gradient(#000 50%,transparent);background:linear-gradient(rgba(238,229,216,.6),rgba(238,229,216,0));pointer-events:none;z-index:7}
+/* шторки парят */
+.sheet{left:8px!important;right:8px!important;bottom:calc(var(--sheet-bottom,0px) + 8px + env(safe-area-inset-bottom))!important;border-radius:24px!important;border:none!important;background:linear-gradient(170deg,rgba(255,250,244,.88),rgba(255,248,240,.74))!important;-webkit-backdrop-filter:blur(30px) saturate(190%);backdrop-filter:blur(30px) saturate(190%);box-shadow:inset 0 1px 0 #fff,0 20px 60px rgba(60,40,20,.28)!important;max-height:calc(var(--sheet-max-height,92%) - 16px)!important}
+.backdrop{background:rgba(50,36,24,.26)!important}
+.toast{border-radius:12px!important}
+.fab3{border-radius:14px!important}
+.days3{background:linear-gradient(160deg,rgba(255,255,255,.84),rgba(255,255,255,.64))!important}
 </style>
 </head>
 <body>

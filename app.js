@@ -1839,6 +1839,12 @@ function mealCard3(date, slot, m) {
   return h;
 }
 
+function dayDot(d) {
+  const ks = slotsOf(d);
+  if (ks.some((k) => (d[k].kind || "cook") === "cook")) return '<i class="dot4 c" aria-label="готовлю"></i>';
+  if (ks.some((k) => d[k].kind === "left")) return '<i class="dot4 l" aria-label="доедаю"></i>';
+  return '<i class="dot4"></i>';
+}
 function vMenu3() {
   const p = getPlan(), t = today(), live = p && p.days.some((d) => d.date >= t);
   if (!live) {
@@ -1850,10 +1856,10 @@ function vMenu3() {
   }
   if (!ui.pm.day || !p.days.some((d) => d.date === ui.pm.day)) ui.pm.day = (p.days.find((d) => d.date >= t) || p.days[0]).date;
   const n = p.days.length;
-  let h = head3("Меню", "на " + n + " " + plural(n, "день", "дня", "дней"), '<button class="btn" style="min-height:40px;font-size:13px;padding:0 12px" data-a="pmOpen">Пересоставить</button>' + gearBtn());
+  let h = head3("Меню", "на " + n + " " + plural(n, "день", "дня", "дней"), '<button class="ibtn" data-a="pmOpen" aria-label="Пересоставить меню"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14.6 4.5L20 16"/><path d="M20 21v-5h-5"/></svg></button>' + gearBtn());
   if (ui.pm.err) h += '<p class="small" style="color:#B8432E;margin:0">' + esc(ui.pm.err) + "</p>";
   if (ui.pm.open) h += pmSettingsHTML(p);
-  h += '<div class="days3" role="tablist" aria-label="Дни" style="grid-template-columns:repeat(' + Math.min(n, 7) + ',minmax(0,1fr))">' + p.days.map((d, i) => '<button role="tab" aria-selected="' + (d.date === ui.pm.day) + '" class="' + (d.date === ui.pm.day ? "on" : "") + (d.date < t ? " past" : "") + (d.date === t ? " today" : "") + '" data-a="pmDay" data-v="' + d.date + '"><b>' + (i + 1) + "</b><span>" + (d.date === t ? "сегодня" : "день") + "</span></button>").join("") + "</div>";
+  h += '<div class="days3" role="tablist" aria-label="Дни" style="grid-template-columns:repeat(' + Math.min(n, 7) + ',minmax(0,1fr))">' + p.days.map((d, i) => '<button role="tab" aria-selected="' + (d.date === ui.pm.day) + '" class="' + (d.date === ui.pm.day ? "on" : "") + (d.date < t ? " past" : "") + (d.date === t ? " today" : "") + '" data-a="pmDay" data-v="' + d.date + '"><span class="dl4"><b>' + (i + 1) + "</b> " + (d.date === t ? "сегодня" : "день") + "</span>" + dayDot(d) + "</button>").join("") + "</div>";
   const todo = S.shop.filter((x) => !x.done), fr = todo.filter(isFresh).length;
   h += '<button class="shopbar3" data-a="go" data-v="shop">' + ICON.shop + "<span>" + (todo.length ? "К меню купить " + todo.length + " · " + fr + " " + plural(fr, "свежий", "свежих", "свежих") + ", " + (todo.length - fr) + " про запас" : "Всё нужное есть дома") + "</span>" + ICON.chev + "</button>";
   const day = p.days.find((d) => d.date === ui.pm.day);
@@ -2167,15 +2173,15 @@ function syncLeftovers(date, slot, noExtend) {
 }
 function leftCard(date, slot, m) {
   const src = m.from ? planMeal(m.from.split(":")[0], m.from.split(":")[1]) : null;
-  let h = '<article class="meal3 small3' + (m.done ? " done" : "") + '"><div class="mhead">' + dishArt(src && src.rec ? src.rec.ings : [], 44);
+  let h = '<article class="meal3 small3 left3' + (m.done ? " done" : "") + '"><div class="mhead">' + dishArt(src && src.rec ? src.rec.ings : [], 44);
   h += '<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><div style="display:flex;align-items:center;gap:6px"><span class="mtag" style="background:#E3EEF6">' + slotName(slot) + " · доедаешь</span><span style=\"flex:1\"></span><button class=\"mini3\" data-a=\"dMore\" data-v=\"" + date + '" data-s="' + slot + '" aria-label="Ещё">' + ICON.more + '</button></div><h2 class="mname" style="font-size:16px">' + esc(m.name) + '</h2><span class="mmeta">' + (m.from ? "приготовлено в " + esc(dayLabel(m.from.split(":")[0])) + " · " : "") + "разогреть 3–5 мин" + (m.eaters === "me" ? " · только ты" : " · вдвоём") + "</span></div></div>";
-  h += '<div class="mfoot"><button class="btn ' + (m.done ? "green" : "") + '" data-a="mAte" data-v="' + date + '" data-s="' + slot + '"' + (m.done ? " disabled" : "") + ">" + (m.done ? "Съели ✓" : "Съела") + '</button><button class="btn" data-a="mEat2" data-v="' + date + '" data-s="' + slot + '">' + (m.eaters === "me" ? "Миша тоже ест" : "Ем только я") + '</button></div></article>';
+  h += '<div class="mfoot"><button class="btn ' + (m.done ? "green" : "acc") + '" data-a="mAte" data-v="' + date + '" data-s="' + slot + '"' + (m.done ? " disabled" : "") + ">" + (m.done ? "Съели ✓" : "Съела") + '</button><button class="btn" data-a="mEat2" data-v="' + date + '" data-s="' + slot + '">' + (m.eaters === "me" ? "Миша тоже ест" : "Ем только я") + '</button></div></article>';
   return h;
 }
 function simpleCard(date, slot, m) {
   let h = '<article class="meal3 small3' + (m.done ? " done" : "") + '"><div class="mhead"><span class="oic" style="width:44px;height:44px;border-radius:50%;background:#F3ECE2;color:#9A6412;font-size:20px">' + foodEmo(m.items || m.name, "") + "</span>";
   h += '<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><div style="display:flex;align-items:center;gap:6px"><span class="mtag" style="background:#F3ECE2">' + slotName(slot) + ' · простое</span><span style="flex:1"></span><button class="mini3" data-a="dMore" data-v="' + date + '" data-s="' + slot + '" aria-label="Ещё">' + ICON.more + '</button></div><h2 class="mname" style="font-size:16px">' + esc(m.name) + '</h2><span class="mmeta">' + esc(m.items || "собрать из того, что есть") + " · " + m.time + " мин</span></div></div>";
-  h += '<div class="mfoot"><button class="btn ' + (m.done ? "green" : "") + '" data-a="mAte" data-v="' + date + '" data-s="' + slot + '"' + (m.done ? " disabled" : "") + ">" + (m.done ? "Съела ✓" : "Съела") + "</button></div></article>";
+  h += '<div class="mfoot"><button class="btn ' + (m.done ? "green" : "acc") + '" data-a="mAte" data-v="' + date + '" data-s="' + slot + '"' + (m.done ? " disabled" : "") + ">" + (m.done ? "Съела ✓" : "Съела") + "</button></div></article>";
   return h;
 }
 

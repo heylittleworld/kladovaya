@@ -378,6 +378,10 @@ body{background-color:#EEE5D8!important;background-image:radial-gradient(44% 26%
 html{min-height:100%;background-color:#EEE5D8!important;background-image:radial-gradient(44% 26% at 6% 10%,rgba(255,164,112,.78),transparent 72%),radial-gradient(42% 30% at 100% 40%,rgba(132,192,144,.66),transparent 72%),radial-gradient(48% 28% at 0% 74%,rgba(182,160,238,.6),transparent 72%),radial-gradient(46% 26% at 96% 98%,rgba(255,204,104,.66),transparent 72%),linear-gradient(180deg,rgba(255,255,255,.22),rgba(110,80,50,.07))!important;background-repeat:no-repeat}
 body{background:transparent!important}
 @supports (height:100lvh){html,body{min-height:100lvh}#app{bottom:auto!important;height:100lvh}}
+/* 4.3 */
+.btn.green:not(.acc):not(.ghost){background:linear-gradient(180deg,rgba(84,156,106,.95),rgba(56,116,76,.95))!important;color:#fff!important;border:none!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 8px 20px rgba(56,116,76,.3)!important;opacity:1!important}
+.rcard{background:var(--g4)!important;-webkit-backdrop-filter:var(--g4blur);backdrop-filter:var(--g4blur);border:none!important;box-shadow:var(--g4sh)!important;border-radius:16px!important;position:relative}
+.rcard::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:linear-gradient(150deg,#fff,rgba(255,255,255,.15) 35%,rgba(255,255,255,0) 60%,rgba(255,255,255,.75));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
 </style>
 </head>
 <body>

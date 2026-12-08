@@ -374,6 +374,10 @@ body{background-color:#EEE5D8!important;background-image:radial-gradient(44% 26%
 .chefic{flex:none;width:18px;text-align:center;color:#9A4A26;font-size:15px}
 .chef3 .nm3{font-size:13px!important;line-height:1.35;padding:6px 0}
 .chefq{gap:6px}.chefq .chip{white-space:normal;text-align:left;min-height:32px;font-size:12px}
+/* 4.2.1: на iPhone приложение до самого низа экрана */
+html{min-height:100%;background-color:#EEE5D8!important;background-image:radial-gradient(44% 26% at 6% 10%,rgba(255,164,112,.78),transparent 72%),radial-gradient(42% 30% at 100% 40%,rgba(132,192,144,.66),transparent 72%),radial-gradient(48% 28% at 0% 74%,rgba(182,160,238,.6),transparent 72%),radial-gradient(46% 26% at 96% 98%,rgba(255,204,104,.66),transparent 72%),linear-gradient(180deg,rgba(255,255,255,.22),rgba(110,80,50,.07))!important;background-repeat:no-repeat}
+body{background:transparent!important}
+@supports (height:100lvh){html,body{min-height:100lvh}#app{bottom:auto!important;height:100lvh}}
 </style>
 </head>
 <body>

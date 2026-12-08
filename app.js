@@ -76,7 +76,7 @@ function db() {
 }
 function idbGet(k) { return db().then((d) => new Promise((res, rej) => { const q = d.transaction("kv").objectStore("kv").get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); })).catch(() => { try { return JSON.parse(localStorage.getItem("kl:" + k)); } catch (e) { return null; } }); }
 function idbPut(k, v) { return db().then((d) => new Promise((res, rej) => { const t = d.transaction("kv", "readwrite"); t.objectStore("kv").put(v, k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); })).catch(() => { try { localStorage.setItem("kl:" + k, JSON.stringify(v)); } catch (e) {} }); }
-function commit(noRender) { S.updated = Date.now(); idbPut("state", S); scheduleSync(1500); if (!noRender) render(); }
+function commit(noRender) { try { dedupeShop(); } catch (e) {} S.updated = Date.now(); idbPut("state", S); scheduleSync(1500); if (!noRender) render(); }
 
 /* ---------- справочник и продукты ---------- */
 const STL = { fresh: "Свежее", soon: "2–3 дня", urgent: "Сегодня-завтра", unknown: "Срок не указан", no: "Нет дома" };
@@ -575,8 +575,23 @@ function shDiaryAdd(sh) {
 
 /* ==================== ЗАКУПКИ ==================== */
 const WHY = { recipe: ["#F7E6EA", "#8E2E45"], low: ["#FDF3DC", "#6B4E12"], idea: ["#E6EFF5", "#2F4250"], manual: ["#F3EEE7", "#5E5249"], opt: ["#F3EEE7", "#5E5249"] };
+function shopKey(n) { return String(n || "").toLowerCase().replace(/ё/g, "е").replace(/[^a-zа-я0-9 ]+/g, " ").replace(/\s+/g, " ").trim(); }
+/* одинаковые позиции в списке склеиваем в одну (в том числе пришедшие с другого устройства) */
+function dedupeShop() {
+  const seen = {}; let n = 0;
+  S.shop = S.shop.filter((x) => {
+    const k = (x.done ? "1" : "0") + (x.miss ? "m" : "") + "|" + shopKey(x.name); if (!shopKey(x.name)) return true;
+    const ex = seen[k]; if (!ex) { seen[k] = x; return true; }
+    (x.pl || []).forEach((q) => { ex.pl = ex.pl || []; if (ex.pl.indexOf(q) < 0) ex.pl.push(q); });
+    (x.why || []).forEach((w) => { ex.why = ex.why || []; if (!ex.why.some((y) => y[1] === w[1])) ex.why.push(w); });
+    if (!ex.qty && x.qty) ex.qty = x.qty; if (!ex.d && x.d) ex.d = x.d; if (!ex.pid && x.pid) ex.pid = x.pid;
+    n++; return false;
+  });
+  return n;
+}
 function shopAdd(o) {
   try { remember(o.name, o.cat); } catch (e) {}
+  { const k = shopKey(o.name || (DICT[o.d] ? DICT[o.d].n : "")); const ex = k && S.shop.find((x) => !x.done && !x.miss && shopKey(x.name) === k); if (ex) { if (o.why) o.why.forEach((w) => { ex.why = ex.why || []; if (!ex.why.some((y) => y[1] === w[1])) ex.why.push(w); }); if (!ex.qty && o.qty) ex.qty = o.qty; return false; } }
   if (o.d && S.shop.some((x) => !x.done && x.d === o.d)) { const ex = S.shop.find((x) => !x.done && x.d === o.d); if (o.why) o.why.forEach((w) => { if (!ex.why.some((y) => y[1] === w[1])) ex.why.push(w); }); return false; }
   const d = DICT[o.d];
   S.shop.push({ id: uid(), name: o.name || (d ? d.n : ""), qty: o.qty || "", cat: o.cat || (d && d.cat) || "other", d: o.d || null, pid: o.pid || null, why: o.why || [], opt: !!o.opt, done: false, t: Date.now() });
@@ -836,6 +851,7 @@ function sheetHTML() {
 }
 function render() {
   if (!ready) return;
+  try { if (S.shop && dedupeShop()) commit(true); } catch (e) {}
   const ae = document.activeElement, fid = ae && ae.id && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA") ? ae.id : null;
   let selS = null; try { selS = fid ? ae.selectionStart : null; } catch (e) {}
   const sc = $("#scroller"), key = ui.view + (ui.view === "recipes" && ui.r.open ? ":" + ui.r.open : "");
@@ -1227,7 +1243,7 @@ function planBuyAdd(b, keys) {
   const cat = SHOP_CATS.some((c) => c[0] === b.cat) ? b.cat : "other";
   const fresh = typeof b.fresh === "boolean" ? b.fresh : !!FRESH_CATS[cat];
   const labels = keys.map((k) => { const pp = k.split(":"); const m = planMeal(pp[0], pp[1]); return m ? ["recipe", shortName(m.name, 26) + " (" + WDS[wdIdx(pp[0])] + ")"] : null; }).filter(Boolean);
-  const ex = S.shop.find((x) => !x.done && nameMatch(x.name, name));
+  const ex = S.shop.find((x) => !x.done && !x.miss && shopKey(x.name) === shopKey(name)) || S.shop.find((x) => !x.done && !x.miss && x.d == null && stems(x.name).join(" ") === stems(name).join(" "));
   if (ex) { ex.pl = (ex.pl || []).concat(keys.filter((k) => (ex.pl || []).indexOf(k) < 0)); labels.forEach((w) => { if (!ex.why.some((y) => y[1] === w[1])) ex.why.push(w); }); if (!ex.qty && b.q) ex.qty = String(b.q).slice(0, 30); return; }
   S.shop.push({ id: uid(), name: name, qty: String(b.q || "").slice(0, 30), cat: cat, fresh: fresh, d: null, pid: null, why: labels, pl: keys.slice(), opt: false, done: false, t: Date.now() });
 }
@@ -1957,7 +1973,6 @@ function vShop3() {
   const mode = ui.shopMode || "aisle";
   let h = head3("Покупки", todo.length ? "Осталось купить " + todo.length : S.shop.length ? "Всё куплено" : "Список пуст", '<button class="ibtn" data-a="share" aria-label="Поделиться списком">' + ICON.share + "</button>");
   if (S.shop.length) h += '<div class="seg3" style="grid-template-columns:repeat(2,minmax(0,1fr))" role="group" aria-label="Как показать">' + [["aisle", "По отделам магазина"], ["fresh", "Свежее и про запас"]].map((x) => '<button class="' + (mode === x[0] ? "on" : "") + '" aria-pressed="' + (mode === x[0]) + '" data-a="shopMode" data-v="' + x[0] + '">' + x[1] + "</button>").join("") + "</div>";
-  if (todo.length && !ui.shHintSeen) h += '<p class="small muted" style="margin:0;padding:0 4px">Кружок — купила. Нажми на название, если взяла другое или не нашла.</p>';
   if (mode === "aisle") {
     AISLES.forEach((c) => {
       const its = live.filter((x) => (SHOP_CATS.some((y) => y[0] === x.cat) ? x.cat : "other") === c); if (!its.length) return;

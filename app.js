@@ -209,7 +209,7 @@ function cloudBtn() {
 }
 function hdr(sub, title, right) { return '<div class="hdr"><div><p class="sub">' + sub + "</p><h1>" + title + '</h1></div><div class="hbtns">' + (right || "") + "</div></div>"; }
 function navHTML() {
-  const items = [["cook", "Меню", ICON.cal], ["chat", "Повар", ICON.chat], ["home", "Дома", ICON.home], ["shop", "Покупки", ICON.shop]];
+  const items = [["cook", "Меню", ICON.cal], ["chat", "Шеф", ICON.chat], ["home", "Дома", ICON.home], ["shop", "Покупки", ICON.shop]];
   const cur = ["chat", "home", "shop"].indexOf(ui.view) >= 0 ? ui.view : ui.view === "settings" ? "" : "cook";
   const nShop = S.shop.filter((x) => !x.done).length;
   return '<nav class="nav nav3" aria-label="Разделы">' + items.map((i) => '<button class="' + (cur === i[0] ? "on" : "") + '" data-a="go" data-v="' + i[0] + '"' + (cur === i[0] ? ' aria-current="page"' : "") + ">" + i[2] + "<span>" + i[1] + (i[0] === "shop" && nShop ? " · " + nShop : "") + "</span></button>").join("") + "</nav>";
@@ -1523,12 +1523,89 @@ function vCook() {
 function chatSend(text) {
   text = String(text || "").trim(); if (!text || ui.chat.busy) return;
   ui.chat.msgs.push({ r: "u", t: text }); chatEnsure(); commit(true); ui.chat.draft = ""; ui.chat.busy = true; ui.chat.err = ""; ui.view = "chat"; render(); chatScroll();
-  aiCall(Object.assign(aiFamily(), { task: "chat", msgs: ui.chat.msgs.map((m) => ({ r: m.r, t: m.t })), codes: DICT_LIST.filter((d) => d.slot && !d.virtual).map((d) => [d.id, d.n]) })).then((r) => {
+  aiCall(Object.assign(aiFamily(), chefCtx(), { task: "chat", msgs: ui.chat.msgs.map((m) => ({ r: m.r, t: m.t })), codes: DICT_LIST.filter((d) => d.slot && !d.virtual).map((d) => [d.id, d.n]) })).then((r) => {
     const rec = r.recipe && Array.isArray(r.recipe.ings) && r.recipe.ings.length ? aiClean(r.recipe) : null;
     const opts = rec ? [] : (Array.isArray(r.options) ? r.options : []).map((o) => String(o || "").trim().slice(0, 80)).filter(Boolean).slice(0, 4);
-    ui.chat.msgs.push({ r: "a", t: String(r.reply || (rec ? "Вот рецепт." : "…")).slice(0, 3000), rec: rec, opts: opts });
+    const acts = chefActs(r.actions), go = CHEF_GO[r.go] ? r.go : null;
+    ui.chat.msgs.push({ r: "a", t: String(r.reply || (rec ? "Вот рецепт." : "…")).slice(0, 3000), rec: rec, opts: acts.length ? [] : opts, acts: acts.length ? acts : null, go: go });
     ui.chat.busy = false; chatEnsure(); commit(true); if (ui.view === "chat") { render(); chatScroll(); }
   }, (e) => { ui.chat.busy = false; ui.chat.err = e.message; ui.chat.msgs.pop(); chatEnsure(); commit(true); ui.chat.draft = text; if (ui.view === "chat") render(); });
+}
+/* ---------- Шеф: знает приложение и твои данные, меняет — только по кнопке «Сделать» ---------- */
+const CHEF_GO = { menu: ["cook", "Меню"], home: ["home", "Дома"], shop: ["shop", "Покупки"], recipes: ["recipes", "Мои рецепты"], settings: ["settings", "Настройки"], builder: ["builder", "Собрать блюдо самой"] };
+function chefCtx() {
+  const p = getPlan(), t = today();
+  const plan = p ? p.days.filter((d) => d.date >= t).map((d) => dayLabel(d.date) + (d.date === t ? " (сегодня)" : "") + ": " + (slotsOf(d).map((k) => { const m = d[k]; return slotName(k).toLowerCase() + " — " + m.name + (m.kind === "left" ? " (доедаю)" : m.kind === "simple" ? " (простое)" : "") + (m.done ? " (уже)" : ""); }).join("; ") || "пусто")).slice(0, 10) : [];
+  return {
+    plan: plan, planStart: p && p.days.length ? dayLabel(p.days[0].date) : "",
+    today: p && p.days.length ? Math.max(1, dayNum(t)) : 1,
+    shop: S.shop.filter((x) => !x.done && !x.miss).map((x) => x.name + (x.qty ? " " + x.qty : "")).slice(0, 80),
+    recs: S.recs.map((r) => r.name).slice(0, 60)
+  };
+}
+function chefActs(a) {
+  const out = [], str = (v, n) => String(v == null ? "" : v).trim().slice(0, n || 60);
+  (Array.isArray(a) ? a : []).slice(0, 8).forEach((x) => {
+    if (!x || typeof x !== "object") return;
+    const t = x.t;
+    if (t === "shop_add" || t === "home_add") { const items = (Array.isArray(x.items) ? x.items : []).map((i) => ({ n: cap(str(i && i.n)), q: str(i && i.q, 30) })).filter((i) => i.n).slice(0, 20); if (items.length) out.push({ t: t, items: items }); }
+    else if (t === "shop_del" || t === "home_del") { const names = (Array.isArray(x.names) ? x.names : []).map((n) => str(n)).filter(Boolean).slice(0, 20); if (names.length) out.push({ t: t, names: names }); }
+    else if (t === "menu_set") { const day = Math.round(Number(x.day)), slot = String(x.slot || "d").charAt(0); if (day >= 1 && day <= 14 && "bld".indexOf(slot) >= 0 && str(x.name)) out.push({ t: t, day: day, slot: slot, name: cap(str(x.name, 80)), kind: x.kind === "simple" ? "simple" : "cook" }); }
+    else if (t === "menu_del") { const day = Math.round(Number(x.day)), slot = String(x.slot || "").charAt(0); if (day >= 1 && day <= 14 && "bld".indexOf(slot) >= 0) out.push({ t: t, day: day, slot: slot }); }
+  });
+  return out;
+}
+function chefDayDate(n) { const p = getPlan(); return addDays(p && p.days.length ? p.days[0].date : today(), n - 1); }
+function chefActText(a) {
+  const list = (xs) => xs.map((i) => i.n + (i.q ? " " + i.q : "")).join(", ");
+  if (a.t === "shop_add") return ["+", "В покупки: " + list(a.items)];
+  if (a.t === "shop_del") return ["−", "Убрать из покупок: " + a.names.join(", ")];
+  if (a.t === "home_add") return ["+", "Домой: " + list(a.items)];
+  if (a.t === "home_del") return ["−", "Закончилось: " + a.names.join(", ")];
+  if (a.t === "menu_set") return ["→", "В меню: " + a.day + " день, " + slotName(a.slot).toLowerCase() + " — " + a.name + (a.kind === "simple" ? " (простое)" : "")];
+  if (a.t === "menu_del") return ["×", "Убрать из меню: " + a.day + " день, " + slotName(a.slot).toLowerCase()];
+  return ["", ""];
+}
+function chefFind(list, name) { const k = shopKey(name); return list.find((x) => shopKey(x.name) === k) || list.find((x) => nameMatch(x.name, name) && nameMatch(name, x.name)) || list.find((x) => nameMatch(x.name, name)); }
+function homeAddName(n, q) {
+  const name = cap(String(n || "").trim()); if (!name) return;
+  const lo = name.toLowerCase(), d = DICT_LIST.find((dd) => !dd.virtual && (dd.n.toLowerCase() === lo || (dd.syn || "").split(" ").indexOf(lo) >= 0));
+  let np;
+  if (d) { const df = dictDefaults(d); np = makeProd({ name: name, d: d.id, t: df.t, c: d.c, cell: d.cell, zone: df.z, l: 1, have: df.n0, max: df.n0, exp: df.s && df.s < 999 ? addDays(today(), df.s) : null, pk: d.pk, u: d.u }); }
+  else { const kn = knownList().find((x) => x.n.toLowerCase() === lo), cat = kn ? kn.cat : "other"; np = makeProd({ name: name, t: "jar", zone: "f1", l: 1, exp: FRESH_CATS[cat] ? addDays(today(), 5) : null }); np.cat = cat; }
+  const num = parseInt(q, 10); if (np.t === "count" && num > 0 && num < 100) { np.have = num; np.max = Math.max(np.max || 0, num); }
+  S.prods.push(np);
+  const k = shopKey(name); S.shop.forEach((x) => { if (!x.done && !x.miss && shopKey(x.name) === k) x.done = true; });
+}
+function chefApply(i) {
+  const m = ui.chat.msgs[i]; if (!m || !m.acts || m.applied) return;
+  ui.chefUndo = ui.chefUndo || {};
+  ui.chefUndo[i] = JSON.stringify({ shop: S.shop, prods: S.prods, plan: getPlan() });
+  const done = [];
+  m.acts.forEach((a) => {
+    if (a.t === "shop_add") a.items.forEach((it) => { const kn = knownList().find((x) => x.n.toLowerCase() === it.n.toLowerCase()), dd = DICT_LIST.find((x) => !x.virtual && x.n.toLowerCase() === it.n.toLowerCase()); shopAdd({ name: it.n, qty: it.q, d: dd ? dd.id : null, cat: dd ? dd.cat : kn ? kn.cat : "other", why: [["manual", "попросила Шефа"]] }); done.push(it.n); });
+    else if (a.t === "shop_del") a.names.forEach((n) => { const x = chefFind(S.shop.filter((y) => !y.done), n); if (x) { S.shop.splice(S.shop.indexOf(x), 1); done.push(x.name); } });
+    else if (a.t === "home_add") a.items.forEach((it) => { homeAddName(it.n, it.q); done.push(it.n); });
+    else if (a.t === "home_del") a.names.forEach((n) => { const x = chefFind(S.prods.filter((y) => !isEmptyP(y)), n); if (x) { S.prods.splice(S.prods.indexOf(x), 1); done.push(x.name); } });
+    else if (a.t === "menu_set") { if (!getPlan() || !getPlan().days.length) ensurePlanDay(today()); const date = chefDayDate(a.day), day = ensurePlanDay(date), slot = a.slot; const meal = cleanMeal({ name: a.name, kind: a.kind }, slot); meal.rec = null; putInMenu(date, slot, meal); if (meal.kind === "cook") { try { syncLeftovers(date, slot); } catch (e) {} } ui.pm.day = date; done.push(a.name); }
+    else if (a.t === "menu_del") { const date = chefDayDate(a.day), day = planDay(date); if (day && day[a.slot]) { planBuyDrop([date + ":" + a.slot]); if (a.slot === "l" || a.slot === "d") day[a.slot] = null; else delete day[a.slot]; done.push(a.day + " день"); } }
+  });
+  m.applied = true; chatEnsure(); commit(); toast(done.length ? "Сделала" : "Ничего не нашлось, что менять");
+}
+function chefUndo(i) {
+  const m = ui.chat.msgs[i], snap = ui.chefUndo && ui.chefUndo[i]; if (!m || !snap) return;
+  const o = JSON.parse(snap); S.shop = o.shop; S.prods = o.prods; if (o.plan) setPlan(o.plan); else S.udict = S.udict.filter((x) => !(x.id === "plan" && x.kind === "plan"));
+  delete ui.chefUndo[i]; m.applied = false; chatEnsure(); commit(); toast("Вернула как было");
+}
+function chefCard(m, i) {
+  let h = "";
+  if (m.acts && m.acts.length) {
+    h += '<div class="gbox chef3">' + m.acts.map((a) => { const x = chefActText(a); return '<div class="row3 chefrow"><b class="chefic">' + x[0] + '</b><span class="nm3">' + esc(x[1]) + "</span></div>"; }).join("") + "</div>";
+    if (!m.applied) h += '<div class="btns"><button class="btn acc" data-a="chefDo" data-i="' + i + '">Сделать</button><button class="btn" data-a="chefNo" data-i="' + i + '">Не надо</button></div>';
+    else h += '<div class="btns"><span class="btn green" role="status">Сделано ✓</span>' + (ui.chefUndo && ui.chefUndo[i] ? '<button class="btn" data-a="chefBack" data-i="' + i + '">Вернуть</button>' : "") + "</div>";
+  }
+  if (m.go) h += '<button class="btn" data-a="chefGo" data-v="' + m.go + '">Открыть «' + CHEF_GO[m.go][1] + "» ›</button>";
+  return h;
 }
 function chatScroll() { setTimeout(() => { const sc = $("#scroller"); if (sc) sc.scrollTop = sc.scrollHeight; }, 30); }
 function vChat() {
@@ -1675,7 +1752,12 @@ Object.assign(A, {
   pmN(d) { ui.pm.n = Number(d.v); render(); },
   pmMeals(d) { const has = ui.pm.meals.indexOf(d.v) >= 0; let m = has ? ui.pm.meals.replace(d.v, "") : ui.pm.meals + d.v; if (!m) return; ui.pm.meals = ["b", "l", "d"].filter((x) => m.indexOf(x) >= 0).join(""); try { localStorage.setItem("kl-meals", ui.pm.meals); } catch (e) {} render(); },
   pmOpen() { ui.pm.open = !ui.pm.open; render(); },
-  chatSend() { const el = $("#chatQ"), t = String((el ? el.value : ui.chat.draft) || "").trim(); if (!t) return; const hits = menuDishMentions(t); if (hits.length) { ui.chat.draft = t; ui.sheet = { type: "chatGuard", text: t, hits: hits }; render(); return; } chatSend(t); },
+  chatSend() { const el = $("#chatQ"), t = String((el ? el.value : ui.chat.draft) || "").trim(); if (!t) return; const hits = /(добав|убер|убрать|постав|замен|удал|перенес|запиш|отмет|купил|доел|закончил|как |где |что у меня)/i.test(t) ? [] : menuDishMentions(t); if (hits.length) { ui.chat.draft = t; ui.sheet = { type: "chatGuard", text: t, hits: hits }; render(); return; } chatSend(t); },
+  chefDo(d) { chefApply(Number(d.i)); },
+  chefNo(d) { const m = ui.chat.msgs[Number(d.i)]; if (m) { m.acts = null; chatEnsure(); commit(true); render(); } },
+  chefBack(d) { chefUndo(Number(d.i)); },
+  chefGo(d) { const g = CHEF_GO[d.v]; if (g) A.go({ v: g[0] }); },
+  chefAsk(d) { chatSend(d.v); },
   guardChat() { const t = ui.sheet.text; ui.sheet = null; chatSend(t); },
   guardDish(d) { const sh = ui.sheet, x = sh.hits[Number(d.i)]; ui.chat.draft = ""; ui.view = "cook"; ui.pm.day = x.date; ui.sheet = { type: "dishAsk", date: x.date, slot: x.slot, draft: "" }; render(); dishAskSend(sh.text); },
   chatHist() { ui.sheet = { type: "chatHist" }; render(); },
@@ -1803,7 +1885,7 @@ Object.assign(IN, { dAskDraft(v) { ui.sheet.draft = v; }, homeQ(v) { ui.homeQ = 
 Object.assign(CH, { receipt(v, el) { const f = el.files && el.files[0]; if (f) photoStart(f, { receipt: true }); el.value = ""; } });
 
 /* ==================== КЛАДОВАЯ 3.0 ==================== */
-/* Меню — дни целиком; Повар — разговор; Дома — список с поиском; Покупки — Свежее / Про запас. */
+/* Меню — дни целиком; Шеф — помощник и разговор о еде; Дома — список с поиском; Покупки — Свежее / Про запас. */
 function dayNum(date) { const p = getPlan(); if (!p || !p.days.length) return 0; return diffDays(p.days[0].date, date) + 1; }
 function dayLabel(date) { const n = getPlan() ? dayNum(date) : diffDays(today(), date) + 1; return n > 0 ? n + " день" : dayTitle(date); }
 function gearBtn() { return (syncConfigured() && (!SYN.uid || syncState === "error") ? cloudBtn() : "") + '<button class="ibtn" data-a="go" data-v="settings" aria-label="Настройки">' + ICON.gear + "</button>"; }
@@ -1891,11 +1973,12 @@ function vMenu3() {
 
 /* ---------- Повар ---------- */
 function vChat3() {
-  let h = head3("Повар", "Общие вопросы о еде и что приготовить", '<button class="btn" style="min-height:40px;font-size:13px;padding:0 12px;white-space:nowrap" data-a="go" data-v="recipes">Рецепты · ' + S.recs.length + "</button>" + (chatStore().length ? '<button class="ibtn" data-a="chatHist" aria-label="История разговоров">' + ICON.clock + "</button>" : "") + (ui.chat.msgs.length ? '<button class="ibtn" data-a="chatNew"' + (ui.chat.busy ? " disabled" : "") + ' aria-label="Новый разговор">' + ICON.plus + "</button>" : ""));
+  let h = head3("Шеф", "Помощник по кухне и приложению", '<button class="btn" style="min-height:40px;font-size:13px;padding:0 12px;white-space:nowrap" data-a="go" data-v="recipes">Рецепты · ' + S.recs.length + "</button>" + (chatStore().length ? '<button class="ibtn" data-a="chatHist" aria-label="История разговоров">' + ICON.clock + "</button>" : "") + (ui.chat.msgs.length ? '<button class="ibtn" data-a="chatNew"' + (ui.chat.busy ? " disabled" : "") + ' aria-label="Новый разговор">' + ICON.plus + "</button>" : ""));
   if (!aiOn()) h += '<p class="small" style="color:#B8432E;margin:0">ИИ не подключён — см. инструкцию.</p>';
   if (!ui.chat.msgs.length && !ui.chat.busy) {
-    h += '<p class="p">Спроси своими словами — что приготовить, чем заменить, сколько варить. Повар знает, что у тебя дома, и твои вкусы.</p><div class="hint3" style="background:rgba(238,234,246,.7)"><span>Вопрос про блюдо из меню задавай у самого блюда — кнопкой «Спросить про блюдо».</span></div>';
+    h += '<p class="p">Шеф знает, что у тебя дома, в меню и в покупках, и как устроено приложение. Спроси или попроси сделать — он покажет, что поменяет, и ничего не тронет без кнопки «Сделать».</p><div class="hint3" style="background:rgba(238,234,246,.7)"><span>Вопрос про блюдо из меню задавай у самого блюда — кнопкой «Спросить про блюдо».</span></div>';
     h += [["nowGo", "Что поесть прямо сейчас?"], ["chatPreset", "Что приготовить из того, что есть?"], ["chatPreset2", "Что доесть, пока не испортилось?"]].map((x) => '<button class="btn" style="justify-content:flex-start;text-align:left" data-a="' + x[0] + '"' + (aiOn() ? "" : " disabled") + ">" + x[1] + "</button>").join("");
+    h += '<div class="chips chefq">' + ["Что у меня в меню завтра?", "Добавь в покупки молоко", "Как добавить продукты по чеку?"].map((q) => '<button class="chip" data-a="chefAsk" data-v="' + esc(q) + '"' + (aiOn() ? "" : " disabled") + ">" + esc(q) + "</button>").join("") + "</div>";
     const recent = chatStore().filter((c) => c.msgs && c.msgs.length).slice(0, 3);
     if (recent.length) h += '<section class="grp3"><div class="gh3"><h2 style="flex:1">Недавние разговоры</h2>' + (chatStore().length > 3 ? '<button class="btn" style="min-height:34px;font-size:12px;padding:0 10px" data-a="chatHist">Все</button>' : "") + '</div><div class="gbox">' + recent.map(chatRow).join("") + "</div></section>";
   }
@@ -1906,15 +1989,17 @@ function vChat3() {
       const r = m.rec;
       h += '<article class="meal3"><div class="mhead">' + dishArt(r.ings, 56) + '<div style="flex:1;min-width:0"><h2 class="mname">' + esc(r.name) + '</h2><span class="mmeta">' + r.time + " мин" + (r.kcal ? " · " + r.kcal + " ккал" : "") + (r.p ? " · белок " + r.p + " г" : "") + '</span></div></div><div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:8px"><button class="btn acc" data-a="chatRec" data-i="' + i + '">Открыть рецепт</button><div class="btns"><button class="btn' + (m.inMenu ? " green" : "") + '" style="font-size:13px" data-a="chatMenu" data-i="' + i + '">' + (m.inMenu ? "В меню: " + esc(m.inMenu) + " ✓" : "Добавить в меню") + '</button>' + recSaveBtn(r, "chatSave", i) + "</div></div></article>";
     }
+    h += chefCard(m, i);
     if (m.opts && m.opts.length && i === ui.chat.msgs.length - 1 && !ui.chat.busy) h += '<div class="chips">' + m.opts.map((o, k) => '<button class="chip opt3" data-a="chatOpt" data-i="' + i + '" data-k="' + k + '">' + esc(o) + "</button>").join("") + "</div>";
   });
   if (ui.chat.busy) h += '<div class="bub a muted">Думаю… обычно 10–30 секунд</div>';
   if (ui.chat.err) h += '<p class="small" style="color:#B8432E;margin:0">' + esc(ui.chat.err) + "</p>";
-  h += '<div class="ask3"><textarea class="in" id="chatQ" data-in="chatDraft" rows="1" placeholder="' + (ui.chat.msgs.length ? "А без сливок? А что Мише?" : "Что хочешь приготовить?") + '">' + esc(ui.chat.draft) + '</textarea><button class="send3" data-a="chatSend" aria-label="Отправить"' + (ui.chat.busy || !aiOn() ? " disabled" : "") + ">" + ICON.up + "</button></div>";
+  h += '<div class="ask3"><textarea class="in" id="chatQ" data-in="chatDraft" rows="1" placeholder="' + (ui.chat.msgs.length ? "А без сливок? А что Мише?" : "Спроси или попроси") + '">' + esc(ui.chat.draft) + '</textarea><button class="send3" data-a="chatSend" aria-label="Отправить"' + (ui.chat.busy || !aiOn() ? " disabled" : "") + ">" + ICON.up + "</button></div>";
   return h;
 }
 
 /* ---------- Дома ---------- */
+const CAT_SHORT = { veg: "Овощи", dairy: "Молочное", protein: "Мясо, рыба", grocery: "Бакалея", nuts: "Орехи", sauce: "Соусы", ready: "Готовое", frozen: "Заморозка", other: "Другое" };
 const CAT_DOT = { ready: "#C0603A", veg: "#3F7D54", dairy: "#4A7BB0", protein: "#B85A30", grocery: "#B7791F", nuts: "#8A6A3F", sauce: "#7A5AA6", frozen: "#4C9AB0", other: "#9A8B7C" };
 function homeRow3(p) {
   const st = pStatus(p), c = st === "urgent" ? "#B8432E" : st === "soon" ? "#9A6412" : "#786A5E";
@@ -1931,7 +2016,7 @@ function vHome3() {
   let hintOff = false; try { hintOff = localStorage.getItem("kl-hint-home") === "1"; } catch (e) {}
   if (all.length && !hintOff) h += '<div class="hint3"><span>Нажми на продукт — поменяешь количество и срок или отметишь, что закончился.</span><button data-a="hintOff" aria-label="Понятно, скрыть подсказку">Понятно</button></div>';
   const cats = SHOP_CATS.filter((c) => all.some((p) => catOf(p) === c[0]));
-  if (cats.length > 1) h += '<div class="chips catf3">' + [["", "Все", all.length]].concat(cats.map((c) => [c[0], c[1], all.filter((p) => catOf(p) === c[0]).length])).map((c) => '<button class="chip' + (fc === c[0] ? " on" : "") + '" data-a="homeCat" data-v="' + c[0] + '">' + (c[0] ? '<span class="gdot" style="background:' + (CAT_DOT[c[0]] || "#9A8B7C") + '"></span>' : "") + c[1] + ' <span class="muted">' + c[2] + "</span></button>").join("") + "</div>";
+  if (cats.length > 1) h += '<div class="chips catf3">' + [["", "Все", all.length]].concat(cats.map((c) => [c[0], c[1], all.filter((p) => catOf(p) === c[0]).length])).map((c) => '<button class="chip' + (fc === c[0] ? " on" : "") + '" data-a="homeCat" data-v="' + c[0] + '">' + (CAT_SHORT[c[0]] || c[1]) + "</button>").join("") + "</div>";
   let list = q ? all.filter((p) => p.name.toLowerCase().indexOf(q) >= 0) : all;
   if (fc) list = list.filter((p) => catOf(p) === fc);
   if (q && !list.length) h += '<p class="p muted">Ничего не нашла по «' + esc(q) + "».</p>";
@@ -2082,7 +2167,7 @@ function shDishMore(sh) {
   return h;
 }
 
-/* ---------- «Спросить про блюдо»: своя история, отдельно от «Повара» ---------- */
+/* ---------- «Спросить про блюдо»: своя история, отдельно от «Шефа» ---------- */
 function dishAskSend(text) {
   const sh = ui.sheet; text = String(text || "").trim(); if (!sh || sh.type !== "dishAsk" || !text || sh.busy) return;
   const m = planMeal(sh.date, sh.slot); if (!m) return;
@@ -2103,7 +2188,7 @@ function dishAskScroll() { setTimeout(() => { const el = $("#sheet .sheet"); if 
 function shDishAsk(sh) {
   const m = planMeal(sh.date, sh.slot); if (!m) return "";
   let h = '<div class="between"><div style="display:flex;gap:12px;align-items:center;min-width:0">' + dishArt(m.rec ? m.rec.ings : [], 48) + '<div style="min-width:0"><p class="small" style="margin:0;font-weight:800;color:#5A4A8C;text-transform:uppercase;letter-spacing:.05em">Вопрос про блюдо</p><h2 style="margin:2px 0 0;font-size:17px;line-height:1.25">' + esc(m.name) + '</h2></div></div><button class="ibtn" data-a="close" aria-label="Закрыть">' + ICON.x + "</button></div>";
-  h += '<p class="small muted" style="margin:0">Нейронка видит только это блюдо и его рецепт. Ответы остаются здесь, в «Повара» не попадают.</p>';
+  h += '<p class="small muted" style="margin:0">Нейронка видит только это блюдо и его рецепт. Ответы остаются здесь, в «Шефа» не попадают.</p>';
   const ask = m.ask || [];
   if (!ask.length && !sh.busy && !sh.pending) h += '<div class="chips">' + ["Чем можно заменить?", "Можно приготовить заранее?", "Сделай проще", "Больше белка"].map((t) => '<button class="chip" data-a="dAskQuick" data-v="' + t + '">' + t + "</button>").join("") + "</div>";
   ask.forEach((x, i) => {
@@ -2119,7 +2204,7 @@ function shDishAsk(sh) {
   return h;
 }
 
-/* ---------- страховка: вопрос про меню, написанный в «Повара» ---------- */
+/* ---------- страховка: вопрос про меню, написанный в «Шефа» ---------- */
 function menuDishMentions(text) {
   const p = getPlan(); if (!p) return [];
   const t = text.toLowerCase(), out = [], live = p.days.filter((d) => d.date >= today());
@@ -2139,7 +2224,7 @@ function shChatGuard(sh) {
 }
 
 
-/* ---------- история разговоров с «Поваром» ---------- */
+/* ---------- история разговоров с «Шефом» ---------- */
 const CHAT_KEEP = 20;
 function chatStore() { let u = S.udict.find((x) => x.id === "chats"); if (!u) { u = { id: "chats", kind: "chats", list: [] }; S.udict.push(u); } return u.list; }
 function chatEnsure() {
@@ -2156,7 +2241,7 @@ function chatRow(c) {
 function shChatHist() {
   const L = chatStore().filter((c) => c.msgs && c.msgs.length);
   let h = '<div class="between"><h2>Недавние разговоры</h2><button class="ibtn" data-a="close" aria-label="Закрыть">' + ICON.x + "</button></div>";
-  if (!L.length) return h + '<p class="p muted">Пока пусто. Разговоры с Поваром сохраняются сами — здесь будут последние ' + CHAT_KEEP + ".</p>";
+  if (!L.length) return h + '<p class="p muted">Пока пусто. Разговоры с Шефом сохраняются сами — здесь будут последние ' + CHAT_KEEP + ".</p>";
   h += '<p class="small muted" style="margin:0">Храню последние ' + CHAT_KEEP + " — старые удаляются сами.</p>";
   return h + '<div class="gbox">' + L.map(chatRow).join("") + "</div>";
 }
